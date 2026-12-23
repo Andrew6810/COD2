@@ -110,13 +110,36 @@ namespace Unity.FPS.Gameplay
                     m_HasTrajectoryOverride = false;
                 }
 
-                if (Physics.Raycast(playerWeaponsManager.WeaponCamera.transform.position, cameraToMuzzle.normalized,
-                    out RaycastHit hit, cameraToMuzzle.magnitude, HittableLayers, k_TriggerInteraction))
+                // COD2: revisar TODO lo que hay entre la camara y el canon (no solo lo primero),
+                // para que a quemarropa se le pueda pegar a lo que esta detras de una colision ignorada
+                RaycastHit[] cercanos = Physics.RaycastAll(playerWeaponsManager.WeaponCamera.transform.position,
+                    cameraToMuzzle.normalized, cameraToMuzzle.magnitude, HittableLayers, k_TriggerInteraction);
+                // COD2: a quemarropa (menos de 4 m) la bala va justo donde esta la mira, no desde el canon
+                // (el canon esta corrido a un lado y de cerca se pasaba por el lado de la cabeza)
+                Transform camaraArma = playerWeaponsManager.WeaponCamera.transform;
+                Vector3 direccionBala = transform.forward;
+                if (Vector3.Angle(direccionBala, camaraArma.forward) > 10f) direccionBala = camaraArma.forward;
+                RaycastHit[] quemarropa = Physics.RaycastAll(camaraArma.position, direccionBala, 4f, HittableLayers, k_TriggerInteraction);
+                if (quemarropa.Length > 0)
                 {
-                    if (IsHitValid(hit))
+                    RaycastHit[] juntos = new RaycastHit[cercanos.Length + quemarropa.Length];
+                    cercanos.CopyTo(juntos, 0);
+                    quemarropa.CopyTo(juntos, cercanos.Length);
+                    cercanos = juntos;
+                }
+                RaycastHit mejor = new RaycastHit();
+                float mejorDistancia = Mathf.Infinity;
+                foreach (RaycastHit hit in cercanos)
+                {
+                    if (IsHitValid(hit) && hit.distance < mejorDistancia)
                     {
-                        OnHit(hit.point, hit.normal, hit.collider);
+                        mejorDistancia = hit.distance;
+                        mejor = hit;
                     }
+                }
+                if (mejorDistancia < Mathf.Infinity)
+                {
+                    OnHit(mejor.point, mejor.normal, mejor.collider);
                 }
             }
         }
@@ -220,8 +243,14 @@ namespace Unity.FPS.Gameplay
             return true;
         }
 
+        // [COD2] Aviso para el juego: donde pego cada bala (tiros a la cabeza, numeros de dano, estadisticas)
+        public static System.Action<ProjectileStandard, Vector3, Collider> AlImpactar;
+        public GameObject Dueno => m_ProjectileBase != null ? m_ProjectileBase.Owner : null;
+
         void OnHit(Vector3 point, Vector3 normal, Collider collider)
         {
+            AlImpactar?.Invoke(this, point, collider);
+
             // damage
             if (AreaOfDamage)
             {

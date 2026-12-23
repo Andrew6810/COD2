@@ -62,6 +62,7 @@ public class GestorMejoras : MonoBehaviour
 
     void Start()
     {
+        BrazosAnimados.MultiplicadorRecarga = 1f;
         jugador = FindAnyObjectByType<PlayerCharacterController>();
         if (jugador != null)
         {
@@ -148,11 +149,8 @@ public class GestorMejoras : MonoBehaviour
                 break;
 
             case TipoMejora.RecargaRapida:
-                ParaCadaArma(arma =>
-                {
-                    arma.AmmoReloadRate *= 1f + aumentoRecarga;
-                    arma.AmmoReloadDelay *= 1f - aumentoRecarga * 0.5f;
-                });
+                // Las animaciones de recarga van mas rapido
+                BrazosAnimados.MultiplicadorRecarga *= 1f + aumentoRecarga;
                 break;
 
             case TipoMejora.MasVelocidad:

@@ -136,3 +136,8 @@ crashlytics-build.properties
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# COD2: cosas que no se suben
+/[Aa]ssets/_Para_Borrar/
+/[Aa]ssets/_Para_Borrar.meta
+SubirAGitHub.bat

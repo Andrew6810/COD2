@@ -17,6 +17,33 @@ public class GestorRondas : MonoBehaviour
     [Tooltip("Objetos vacios que marcan donde aparecen los enemigos")]
     public Transform[] puntosAparicion;
 
+    [Header("Tipos de soldado (se llenan solos)")]
+    public GameObject armaEscopeta;
+    public GameObject armaAmetralladora;
+    public GameObject armaFrancotirador;
+    [Tooltip("Cuerpos de Mixamo de Assets/Personajes (se llenan solos)")]
+    public GameObject[] modelosCriollos;
+    [Tooltip("Ronda desde la que aparece cada tipo")]
+    public int rondaAsaltantes = 2;
+    public int rondaFrancotiradores = 3;
+    public int rondaPesados = 4;
+    [Tooltip("Maximo vivos al tiempo de pesados y de francotiradores")]
+    public int maxEspecialesVivos = 2;
+
+    [Header("Granadas (se llenan solos)")]
+    public GameObject vfxExplosion;
+    public AudioClip sonidoExplosion;
+
+    [Header("Jefe (se llena solo con Herramientas > Preparar jefe)")]
+    [Tooltip("Ajuste de la cabeza del jefe. Abranlo con Herramientas > Hitbox del jefe")]
+    public AjusteHitbox ajusteHitboxJefe;
+    public GameObject jefeModelo;
+    public AnimationClip[] jefeAnimaciones;
+    public string nombreJefe = "EL COLOSO";
+    [Tooltip("Cada cuantas rondas sale el jefe")]
+    public int rondaJefe = 5;
+    public float vidaJefe = 1500f;
+
     [Header("Rondas")]
     public int enemigosRonda1 = 5;
     public int enemigosExtraPorRonda = 3;
@@ -34,7 +61,8 @@ public class GestorRondas : MonoBehaviour
     public float distanciaMinimaAlJugador = 15f;
 
     public int RondaActual { get; private set; }
-    public int EnemigosRestantes => enemigosVivos + enemigosPorAparecer;
+    public int EnemigosRestantes => enemigosVivos + enemigosPorAparecer + (jefePendiente ? 1 : 0);
+    bool jefePendiente;
     public bool EnDescanso => enDescanso;
     public float TiempoRestanteDescanso => tiempoRestanteDescanso;
     public bool Preparando => preparando;
@@ -50,10 +78,80 @@ public class GestorRondas : MonoBehaviour
 
     Transform jugador;
     Health vidaJugador;
+    readonly Dictionary<ClaseSoldado, int> vivosPorClase = new Dictionary<ClaseSoldado, int>();
+    readonly HashSet<ClaseSoldado> clasesVistas = new HashSet<ClaseSoldado>();
     PatrolPath rutaHaciaJugador;
+
+#if UNITY_EDITOR
+    // Llenar las armas solas con los modelos del paquete Low Poly Weapons
+    void OnValidate() { BuscarArmas(); }
+    void Reset() { BuscarArmas(); }
+
+    void BuscarArmas()
+    {
+        if (ajusteHitboxJefe == null)
+        {
+            ajusteHitboxJefe = UnityEditor.AssetDatabase.LoadAssetAtPath<AjusteHitbox>("Assets/Jefe/AjusteHitboxJefe.asset");
+            if (ajusteHitboxJefe == null)
+                UnityEditor.EditorApplication.delayCall += () =>
+                {
+                    if (this == null || ajusteHitboxJefe != null) return;
+                    ajusteHitboxJefe = UnityEditor.AssetDatabase.LoadAssetAtPath<AjusteHitbox>("Assets/Jefe/AjusteHitboxJefe.asset");
+                    if (ajusteHitboxJefe == null)
+                    {
+                        ajusteHitboxJefe = ScriptableObject.CreateInstance<AjusteHitbox>();
+                        UnityEditor.AssetDatabase.CreateAsset(ajusteHitboxJefe, "Assets/Jefe/AjusteHitboxJefe.asset");
+                        UnityEditor.AssetDatabase.SaveAssets();
+                    }
+                    UnityEditor.EditorUtility.SetDirty(this);
+                };
+        }
+        const string carpeta = "Assets/Low Poly Weapons VOL.1/Prefabs/";
+        if (armaEscopeta == null) armaEscopeta = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(carpeta + "Bennelli_M4.prefab");
+        if (armaAmetralladora == null) armaAmetralladora = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(carpeta + "M249.prefab");
+        if (armaFrancotirador == null) armaFrancotirador = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(carpeta + "M107.prefab");
+
+        // Personajes criollos: todos los .fbx humanoides de Assets/Personajes
+        if (UnityEditor.AssetDatabase.IsValidFolder("Assets/Personajes"))
+        {
+            List<GameObject> lista = new List<GameObject>();
+            foreach (string guid in UnityEditor.AssetDatabase.FindAssets("t:Model", new[] { "Assets/Personajes" }))
+            {
+                string ruta = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+                if (!ruta.ToLower().EndsWith(".fbx")) continue;
+                Avatar av = null;
+                foreach (Object o in UnityEditor.AssetDatabase.LoadAllAssetsAtPath(ruta)) if (o is Avatar a) { av = a; break; }
+                GameObject go = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(ruta);
+                if (go != null && av != null && av.isHuman && av.isValid) lista.Add(go);
+            }
+            if (lista.Count > 0) modelosCriollos = lista.ToArray();
+        }
+
+        if (vfxExplosion == null) vfxExplosion = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/FPS/Prefabs/VFX/VFX_Explosion.prefab");
+        if (sonidoExplosion == null) sonidoExplosion = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/FPS/Audio/SFX/Weapons/Launcher_Explosion.wav");
+
+        // Jefe: Assets/Jefe/Jefe.fbx y sus animaciones
+        GameObject jm = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Jefe/Jefe.fbx");
+        if (jm != null)
+        {
+            jefeModelo = jm;
+            if (UnityEditor.AssetDatabase.IsValidFolder("Assets/Jefe/Animaciones"))
+            {
+                List<AnimationClip> clips = new List<AnimationClip>();
+                foreach (string guid in UnityEditor.AssetDatabase.FindAssets("t:Model", new[] { "Assets/Jefe/Animaciones" }))
+                    foreach (Object o in UnityEditor.AssetDatabase.LoadAllAssetsAtPath(UnityEditor.AssetDatabase.GUIDToAssetPath(guid)))
+                        if (o is AnimationClip c && !c.name.StartsWith("__preview__")) clips.Add(c);
+                if (clips.Count > 0) jefeAnimaciones = clips.ToArray();
+            }
+        }
+    }
+#endif
 
     void Start()
     {
+#if UNITY_EDITOR
+        BuscarArmas();
+#endif
         PlayerCharacterController pj = FindAnyObjectByType<PlayerCharacterController>();
         if (pj == null)
         {
@@ -84,12 +182,26 @@ public class GestorRondas : MonoBehaviour
         rutaHaciaJugador.EnemiesToAssign = new List<EnemyController>();
 
         record = PlayerPrefs.GetInt("RecordRonda", 0);
+        Puntos.Reiniciar();
 
         // Agregar el HUD si no esta puesto
         if (GetComponent<HUDRondas>() == null)
         {
             gameObject.AddComponent<HUDRondas>();
         }
+        // Sensaciones (sacudon, numeros de dano, sonidos), estadisticas y pantalla final
+        Estadisticas.Reiniciar();
+        if (GetComponent<Sensaciones>() == null) gameObject.AddComponent<Sensaciones>();
+        if (GetComponent<PantallaFinal>() == null) gameObject.AddComponent<PantallaFinal>();
+
+        // Mecanicas del jugador: barrida y saltar muros, machetazo (V), granadas (G / T)
+        if (pj.GetComponent<BrazosProcedurales>() == null) pj.gameObject.AddComponent<BrazosProcedurales>();
+        if (pj.GetComponent<MovimientoAvanzado>() == null) pj.gameObject.AddComponent<MovimientoAvanzado>();
+        if (pj.GetComponent<Machete>() == null) pj.gameObject.AddComponent<Machete>();
+        Granadas gr = pj.GetComponent<Granadas>();
+        if (gr == null) gr = pj.gameObject.AddComponent<Granadas>();
+        gr.vfxExplosion = vfxExplosion;
+        gr.sonidoExplosion = sonidoExplosion;
 
         StartCoroutine(CicloDeRondas());
     }
@@ -104,6 +216,7 @@ public class GestorRondas : MonoBehaviour
         while (true)
         {
             RondaActual++;
+            if (RondaActual > 1 && Granadas.Instancia != null) Granadas.Instancia.SumarRonda();
             if (RondaActual > record)
             {
                 record = RondaActual;
@@ -112,6 +225,13 @@ public class GestorRondas : MonoBehaviour
             }
 
             enemigosPorAparecer = enemigosRonda1 + (RondaActual - 1) * enemigosExtraPorRonda;
+
+            // Ronda de jefe: sale unos segundos despues de empezar
+            if (jefeModelo != null && rondaJefe > 0 && RondaActual % rondaJefe == 0)
+            {
+                jefePendiente = true;
+                StartCoroutine(JefeEnUnRato(4f));
+            }
 
             // Ir sacando enemigos sin pasar del maximo de vivos
             while (enemigosPorAparecer > 0)
@@ -128,8 +248,8 @@ public class GestorRondas : MonoBehaviour
                 yield return new WaitForSeconds(tiempoEntreApariciones);
             }
 
-            // Esperar a que mueran todos
-            while (enemigosVivos > 0)
+            // Esperar a que mueran todos (y a que salga el jefe si toca)
+            while (enemigosVivos > 0 || jefePendiente)
             {
                 if (JugadorMuerto()) yield break;
                 yield return null;
@@ -168,7 +288,17 @@ public class GestorRondas : MonoBehaviour
         Vector3 posicion = hit.position;
 
         GameObject prefab = prefabsEnemigos[Random.Range(0, prefabsEnemigos.Length)];
-        GameObject enemigo = Instantiate(prefab, posicion, punto.rotation);
+        ClaseSoldado clase = ElegirClase();
+        GameObject enemigo = CrearEnemigo(prefab, posicion, punto.rotation, clase);
+        TipoSoldado tipo = enemigo.GetComponent<TipoSoldado>();
+        int puntosBaja = tipo != null ? tipo.PuntosPorBaja : 50;
+        vivosPorClase[clase] = VivosDe(clase) + 1;
+
+        // La primera vez que sale un tipo especial, avisar en pantalla
+        if (clase != ClaseSoldado.Soldado && clasesVistas.Add(clase) && HUDRondas.Instancia != null)
+        {
+            HUDRondas.Instancia.AvisoAmenaza("¡CUIDADO! " + TipoSoldado.Nombre(clase));
+        }
 
         Health vida = enemigo.GetComponent<Health>();
         if (vida == null)
@@ -180,9 +310,47 @@ public class GestorRondas : MonoBehaviour
         // Mas vida en cada ronda
         vida.MaxHealth *= 1f + aumentoVidaPorRonda * (RondaActual - 1);
         Transform cuerpo = enemigo.transform;
+
+        // Marcador de impacto en el HUD cuando las balas del jugador le pegan
+        bool golpeadoPorJugador = false;
+        bool ultimoGolpeDelJugador = false;
+        vida.OnDamaged += (dano, fuente) =>
+        {
+            if (fuente != null) ultimoGolpeDelJugador = EsDelJugador(fuente);
+            if (!EsDelJugador(fuente)) return;
+            golpeadoPorJugador = true;
+            Puntos.Agregar(10);
+            if (HUDRondas.Instancia != null) HUDRondas.Instancia.MarcarImpacto(false);
+
+            // Dano extra por la municion perforante del arma en la mano
+            float extra = dano * (ArmaAccesorios.MultiplicadorDanoActivo - 1f);
+            if (Sensaciones.Instancia != null) Sensaciones.Instancia.AlDanarEnemigo(vida, dano + Mathf.Max(0f, extra));
+            if (extra > 0f && vida.CurrentHealth > 0f) vida.TakeDamage(extra, null);
+        };
+
         vida.OnDie += () =>
         {
             enemigosVivos--;
+            vivosPorClase[clase] = Mathf.Max(0, VivosDe(clase) - 1);
+
+            // Lista de bajas arriba a la derecha
+            if (HUDCriollo.Instancia != null)
+            {
+                HUDCriollo hud = HUDCriollo.Instancia;
+                string arma = ultimoGolpeDelJugador ? hud.ArmaDelJugador() : "BOMBARDEO";
+                string victima = tipo != null ? tipo.NombreEnemigo : "Costeño";
+                hud.RegistrarBaja(hud.nombreJugador, true, arma, victima, false);
+            }
+
+            if (golpeadoPorJugador)
+            {
+                bool cabeza = Sensaciones.Instancia != null && Sensaciones.Instancia.UltimoFueCabeza(vida);
+                Puntos.Agregar(puntosBaja + (cabeza ? 40 : 0));   // bono por tiro a la cabeza
+                if (HUDRondas.Instancia != null) HUDRondas.Instancia.MarcarImpacto(true);
+                Estadisticas.RegistrarBaja(false, cabeza);
+                bool ultima = enemigosVivos == 0 && enemigosPorAparecer == 0 && !jefePendiente;
+                if (Sensaciones.Instancia != null) Sensaciones.Instancia.AlMatar(vida, false, ultima);
+            }
 
             if (GestorMejoras.Instancia != null)
             {
@@ -203,6 +371,129 @@ public class GestorRondas : MonoBehaviour
             controlador.PatrolPath = rutaHaciaJugador;
         }
         return true;
+    }
+
+    // Contenedor apagado: lo que se crea adentro no arranca todavia
+    Transform almacen;
+
+    IEnumerator JefeEnUnRato(float segundos)
+    {
+        yield return new WaitForSeconds(segundos);
+        for (int intento = 0; intento < 20 && jefePendiente; intento++)
+        {
+            if (JugadorMuerto()) yield break;
+            if (AparecerJefe()) break;
+            yield return new WaitForSeconds(1f);
+        }
+        jefePendiente = false;
+    }
+
+    bool AparecerJefe()
+    {
+        Transform punto = ElegirPunto();
+        if (!NavMesh.SamplePosition(punto.position, out NavMeshHit hit, 10f, NavMesh.AllAreas)) return false;
+
+        int vez = Mathf.Max(1, RondaActual / Mathf.Max(1, rondaJefe));
+        float vida = vidaJefe * (1f + 0.35f * (vez - 1));
+        JefeColoso jefe = JefeColoso.Crear(jefeModelo, jefeAnimaciones, hit.position, punto.rotation, vida, nombreJefe);
+        ZonasDano zonas = jefe.GetComponent<ZonasDano>();
+        if (zonas != null) zonas.ajuste = ajusteHitboxJefe;
+        Health h = jefe.GetComponent<Health>();
+        Vector3 ultimaPos = hit.position;
+
+        bool ultimoDelJugador = false;
+        h.OnDamaged += (dano, fuente) =>
+        {
+            if (fuente != null) ultimoDelJugador = EsDelJugador(fuente);
+            if (!EsDelJugador(fuente)) return;
+            Puntos.Agregar(10);
+            if (HUDRondas.Instancia != null) HUDRondas.Instancia.MarcarImpacto(false);
+            float extra = dano * (ArmaAccesorios.MultiplicadorDanoActivo - 1f);
+            if (Sensaciones.Instancia != null) Sensaciones.Instancia.AlDanarEnemigo(h, dano + Mathf.Max(0f, extra));
+            if (extra > 0f && h.CurrentHealth > 0f) h.TakeDamage(extra, null);
+        };
+        h.OnDie += () =>
+        {
+            enemigosVivos--;
+            bool cabeza = Sensaciones.Instancia != null && Sensaciones.Instancia.UltimoFueCabeza(h);
+            Puntos.Agregar(1000);
+            if (HUDRondas.Instancia != null) HUDRondas.Instancia.MarcarImpacto(true);
+            Estadisticas.RegistrarBaja(true, cabeza);
+            if (Sensaciones.Instancia != null) Sensaciones.Instancia.AlMatar(h, true, false);
+            if (HUDCriollo.Instancia != null)
+            {
+                HUDCriollo hud = HUDCriollo.Instancia;
+                hud.RegistrarBaja(hud.nombreJugador, true, ultimoDelJugador ? hud.ArmaDelJugador() : "?", nombreJefe, false);
+            }
+            if (GestorPowerUps.Instancia != null && jefe != null) GestorPowerUps.Instancia.IntentarSoltar(jefe.transform.position);
+        };
+        enemigosVivos++;
+        if (HUDRondas.Instancia != null) HUDRondas.Instancia.AvisoAmenaza("¡CUIDADO! " + nombreJefe);
+        return true;
+    }
+
+    int VivosDe(ClaseSoldado c) => vivosPorClase.TryGetValue(c, out int n) ? n : 0;
+
+    // Escoge que tipo de soldado sale, segun la ronda
+    ClaseSoldado ElegirClase()
+    {
+        int r = RondaActual;
+        float pSoldado = 10f;
+        float pAsaltante = r >= rondaAsaltantes ? 3f + r * 0.3f : 0f;
+        float pFranco = r >= rondaFrancotiradores && VivosDe(ClaseSoldado.Francotirador) < maxEspecialesVivos ? 1.5f + r * 0.15f : 0f;
+        float pPesado = r >= rondaPesados && VivosDe(ClaseSoldado.Pesado) < maxEspecialesVivos ? 1f + r * 0.2f : 0f;
+        if (armaEscopeta == null) pAsaltante = 0f;
+        if (armaFrancotirador == null) pFranco = 0f;
+        if (armaAmetralladora == null) pPesado = 0f;
+
+        float total = pSoldado + pAsaltante + pFranco + pPesado;
+        float x = Random.value * total;
+        if ((x -= pSoldado) < 0f) return ClaseSoldado.Soldado;
+        if ((x -= pAsaltante) < 0f) return ClaseSoldado.Asaltante;
+        if ((x -= pFranco) < 0f) return ClaseSoldado.Francotirador;
+        return pPesado > 0f ? ClaseSoldado.Pesado : ClaseSoldado.Soldado;
+    }
+
+    GameObject CrearEnemigo(GameObject prefab, Vector3 posicion, Quaternion rotacion, ClaseSoldado clase)
+    {
+        if (almacen == null)
+        {
+            GameObject a = new GameObject("AlmacenEnemigos");
+            a.SetActive(false);
+            almacen = a.transform;
+        }
+
+        // Se crea apagado para quitarle el marcador de brujula de la plantilla
+        // antes de que arranque (la brujula no se usa en este juego)
+        GameObject enemigo = Instantiate(prefab, posicion, rotacion, almacen);
+        foreach (MonoBehaviour mb in enemigo.GetComponentsInChildren<MonoBehaviour>(true))
+        {
+            string tipo = mb.GetType().Name;
+            if (tipo == "CompassElement" || tipo == "CompassMarker") DestroyImmediate(mb);
+        }
+
+        // Cambiar la IA de la plantilla por la IA tactica
+        EnemyMobile iaVieja = enemigo.GetComponent<EnemyMobile>();
+        if (iaVieja != null) iaVieja.enabled = false;
+        if (enemigo.GetComponent<IASoldado>() == null) enemigo.AddComponent<IASoldado>();
+
+        // Arma, vida, velocidad y forma de pelear segun el tipo
+        TipoSoldado.Aplicar(enemigo, clase, armaEscopeta, armaAmetralladora, armaFrancotirador);
+
+        // Cuerpo de Mixamo y accesorios criollos (sombreros, ruana, carriel...)
+        AparienciaCriolla.Aplicar(enemigo, clase, modelosCriollos);
+
+        // Tiros a la cabeza
+        if (enemigo.GetComponent<ZonasDano>() == null) enemigo.AddComponent<ZonasDano>();
+
+        enemigo.transform.SetParent(null, true);
+        return enemigo;
+    }
+
+    bool EsDelJugador(GameObject fuente)
+    {
+        if (fuente == null || jugador == null) return false;
+        return fuente.transform == jugador || fuente.transform.IsChildOf(jugador);
     }
 
     Transform ElegirPunto()

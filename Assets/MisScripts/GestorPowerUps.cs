@@ -10,7 +10,8 @@ public enum TipoPowerUp
     Botiquin,
     DanoDoble,
     DisparoRapido,
-    Bombardeo
+    Bombardeo,
+    Chaleco
 }
 
 // Maneja los power-ups: decide cuando cae uno, lo crea en el mapa
@@ -46,6 +47,7 @@ public class GestorPowerUps : MonoBehaviour
     public int pesoDanoDoble = 20;
     public int pesoDisparoRapido = 15;
     public int pesoBombardeo = 10;
+    public int pesoChaleco = 20;
 
     GestorRondas gestorRondas;
     PlayerWeaponsManager armasJugador;
@@ -105,13 +107,14 @@ public class GestorPowerUps : MonoBehaviour
 
     TipoPowerUp ElegirTipo()
     {
-        int total = pesoMunicion + pesoBotiquin + pesoDanoDoble + pesoDisparoRapido + pesoBombardeo;
+        int total = pesoMunicion + pesoBotiquin + pesoDanoDoble + pesoDisparoRapido + pesoBombardeo + pesoChaleco;
         int r = Random.Range(0, Mathf.Max(total, 1));
 
         if ((r -= pesoMunicion) < 0) return TipoPowerUp.MunicionMaxima;
         if ((r -= pesoBotiquin) < 0) return TipoPowerUp.Botiquin;
         if ((r -= pesoDanoDoble) < 0) return TipoPowerUp.DanoDoble;
         if ((r -= pesoDisparoRapido) < 0) return TipoPowerUp.DisparoRapido;
+        if ((r -= pesoChaleco) < 0) return TipoPowerUp.Chaleco;
         return TipoPowerUp.Bombardeo;
     }
 
@@ -158,6 +161,7 @@ public class GestorPowerUps : MonoBehaviour
             case TipoPowerUp.Botiquin:       return new Color(0.2f, 1f, 0.3f);   // verde
             case TipoPowerUp.DanoDoble:      return new Color(1f, 0.15f, 0.15f); // rojo
             case TipoPowerUp.DisparoRapido:  return new Color(0.2f, 0.6f, 1f);   // azul
+            case TipoPowerUp.Chaleco:        return new Color(0.85f, 0.88f, 0.95f); // plateado
             default:                         return new Color(1f, 0.5f, 0.05f);  // naranja (bombardeo)
         }
     }
@@ -169,6 +173,8 @@ public class GestorPowerUps : MonoBehaviour
         {
             case TipoPowerUp.MunicionMaxima:
                 RecargarMunicion();
+                if (Granadas.Instancia != null) Granadas.Instancia.RecargarTodo();
+                BrazosAnimados.RellenarTodas();
                 MostrarMensaje("¡MUNICIÓN MÁXIMA!");
                 break;
 
@@ -185,6 +191,11 @@ public class GestorPowerUps : MonoBehaviour
             case TipoPowerUp.DisparoRapido:
                 finDisparoRapido = Time.time + duracionEfectos;
                 MostrarMensaje("¡DISPARO RÁPIDO!");
+                break;
+
+            case TipoPowerUp.Chaleco:
+                if (global::Chaleco.Instancia != null) global::Chaleco.Instancia.Llenar();
+                MostrarMensaje("¡CHALECO NUEVO!");
                 break;
 
             case TipoPowerUp.Bombardeo:

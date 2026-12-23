@@ -114,6 +114,20 @@ public class RifleEnMano : MonoBehaviour
         rifle.localRotation = Quaternion.Euler(rotacion);
     }
 
+    // Para que el soldado apunte con el canon: de donde sale y hacia donde va
+    public bool EjeCanon(out Vector3 origen, out Vector3 direccion)
+    {
+        origen = Vector3.zero; direccion = Vector3.forward;
+        if (rifle == null || puntaA == null || puntaB == null) return false;
+        Transform punta = Punta();
+        Transform otra = punta == puntaA ? puntaB : puntaA;
+        Vector3 eje = punta.position - otra.position;
+        if (eje.sqrMagnitude < 0.0001f) return false;
+        origen = punta.position;
+        direccion = eje.normalized;
+        return true;
+    }
+
     Transform Punta()
     {
         // La punta del canon es el extremo mas lejos de la mano

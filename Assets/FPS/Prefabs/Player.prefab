@@ -433,12 +433,12 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 1
   GroundCheckDistance: 1
-  MaxSpeedOnGround: 13
+  MaxSpeedOnGround: 6
   MovementSharpnessOnGround: 15
   MaxSpeedCrouchedRatio: 0.5
-  MaxSpeedInAir: 10
-  AccelerationSpeedInAir: 25
-  SprintSpeedModifier: 1.5
+  MaxSpeedInAir: 7
+  AccelerationSpeedInAir: 18
+  SprintSpeedModifier: 1.35
   KillHeight: -50
   RotationSpeed: 200
   AimingRotationMultiplier: 0.4

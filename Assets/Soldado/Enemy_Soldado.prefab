@@ -344,9 +344,9 @@ MonoBehaviour:
   prefabRifle: {fileID: 1487774384131766, guid: ee329c3cd08e58645834d20702d7f6c6, type: 3}
   animador: {fileID: 0}
   largoRifle: 0.9
-  posicion: {x: 0, y: 0.1, z: 0.05}
-  rotacion: {x: 0, y: 0, z: 0}
-  ajustarEnVivo: 1
+  posicion: {x: -0.0811, y: 0.205, z: 0.0634}
+  rotacion: {x: 99.366, y: 56.623, z: 137.167}
+  ajustarEnVivo: 0
   invertirPunta: 0
 --- !u!1 &153419403317932700
 GameObject:
@@ -11831,7 +11831,7 @@ MonoBehaviour:
   WeaponRoot: {fileID: 8001980837208087876}
   WeaponMuzzle: {fileID: 6249203273641951467}
   ShootType: 1
-  ProjectilePrefab: {fileID: 8924682559891268397, guid: ec753d54f333bb944b8b04884ad63828, type: 3}
+  ProjectilePrefab: {fileID: 8924682559891268397, guid: 9eb76f4ac22f05748887712e3c3fa77a, type: 3}
   DelayBetweenShots: 0.8
   BulletSpreadAngle: 0
   BulletsPerShot: 1
@@ -11853,9 +11853,9 @@ MonoBehaviour:
   AmmoUsedOnStartCharge: 1
   AmmoUsageRateWhileCharging: 2
   WeaponAnimator: {fileID: 0}
-  MuzzleFlashPrefab: {fileID: 4302192851359138897}
+  MuzzleFlashPrefab: {fileID: 3939946560732903994, guid: 85018a9bf55070a45856374ffc17c2a9, type: 3}
   UnparentMuzzleFlash: 0
-  ShootSfx: {fileID: 8300000, guid: a56e3c9f90e17894eb1625f603eceb54, type: 3}
+  ShootSfx: {fileID: 8300000, guid: 815ece547c5f151468b3afcf1c593bfe, type: 3}
   ChangeWeaponSfx: {fileID: 0}
   UseContinuousShootSound: 0
   ContinuousShootStartSfx: {fileID: 0}
