@@ -61,9 +61,10 @@ public static partial class CreadorMonserrate
         raiz.SetParent(mapa, false);
 
         Letrero();
-        EscaleraPintada();
-        Murales();
-        Banderines();
+        // No salen en el Monserrate real. Para volver a ponerlos, quiten las barras:
+        // EscaleraPintada();
+        // Murales();
+        // Banderines();
         Carritos();
         Materas();
         Barrio();
@@ -466,7 +467,7 @@ public static partial class CreadorMonserrate
         {
             new Vector3(-8.2f, 0f, 9.3f), new Vector3(8.2f, 0f, 9.3f), new Vector3(-20f, 0f, 9.3f), new Vector3(-28f, 0f, 9.3f),
             new Vector3(-29f, 0f, -20.5f), new Vector3(-29f, 0f, -25.5f), new Vector3(29f, 0f, -7.5f), new Vector3(29f, 0f, -14.5f),
-            new Vector3(-3.6f, 0f, -29f), new Vector3(3.6f, 0f, -29f), new Vector3(-6f, AltoTerraza, 17f), new Vector3(2f, AltoTerraza, 17f),
+            new Vector3(-5.4f, 0f, -31f), new Vector3(12.6f, 0f, -31f), new Vector3(-6f, AltoTerraza, 17f), new Vector3(2f, AltoTerraza, 17f),
             new Vector3(-27f, AltoTerraza, 35.5f), new Vector3(-27f, AltoTerraza, 42.5f), new Vector3(27f, AltoTerraza, 17.5f), new Vector3(27f, AltoTerraza, 24.5f),
             new Vector3(12.5f, AltoTerraza, 28f), new Vector3(25.5f, AltoTerraza, 28f)
         };
@@ -481,7 +482,7 @@ public static partial class CreadorMonserrate
     {
         Terrain t = Terrain.activeTerrain;
         if (t != null && t.gameObject.activeInHierarchy) return t.SampleHeight(new Vector3(x, 0f, z)) + t.transform.position.y;
-        return AlturaMontana(new Vector2(x, z - 9f).magnitude);
+        return AlturaLadera(x, z);
     }
 
     static readonly List<Vector3> techos = new List<Vector3>();
@@ -504,13 +505,13 @@ public static partial class CreadorMonserrate
         {
             // Ladera sur y occidental (la que se ve desde la plaza)
             float ang = Random.Range(150f, 330f) * Mathf.Deg2Rad;
-            float r = Random.Range(60f, 125f);
+            float r = Random.Range(112f, 155f); // al pie del cerro: arriba es bosque
             float x = Mathf.Cos(ang) * r, z = 9f + Mathf.Sin(ang) * r;
             // No tapar la torre del teleferico ni el final de los senderos
             if (new Vector2(x + 44f, z + 40f).magnitude < 12f) continue;
             bool enSendero = false;
             foreach (Vector2 fin in finesSenderos) if (Vector2.Distance(fin, new Vector2(x, z)) < 11f) { enSendero = true; break; }
-            if (enSendero) continue;
+            if (enSendero || EnZona(x, z, 6f) || AlturaLadera(x, z) > -48f) continue; // solo en la parte baja
             // No ponerla encima de otra
             bool choca = false;
             foreach (Vector3 t in techos) if (new Vector2(t.x - x, t.z - z).magnitude < 7f) { choca = true; break; }

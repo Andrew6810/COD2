@@ -111,6 +111,7 @@ public static class MejorarGraficos
         {
             RelieveEnPiedras();
             Nubes();
+            CreadorMonserrate.AmbienteFoto(); // cielo nublado y colores de la foto real
         }
     }
 

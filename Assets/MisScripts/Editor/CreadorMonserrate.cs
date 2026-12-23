@@ -71,6 +71,10 @@ public static partial class CreadorMonserrate
             EditorUtility.DisplayProgressBar("Monserrate", "Plaza, toldos y faroles...", 0.5f);
             ConstruirPlaza();
             ConstruirSenderos();
+            CambiarPinos(grupoActual, 0.65f);
+            TerminarSenderos();
+            ConstruirSubida();
+            ConstruirConjunto();
 
             EditorUtility.DisplayProgressBar("Monserrate", "Montana, pinos y Bogota...", 0.65f);
             ConstruirPaisaje();
@@ -142,7 +146,12 @@ public static partial class CreadorMonserrate
         if (estacion != null)
             estacion.transform.SetPositionAndRotation(new Vector3(-26.5f, 0f, -4f), Quaternion.Euler(0f, 90f, 0f));
 
-        // Puntos de aparicion: al final de los senderos
+        AsignarAparicion();
+    }
+
+    // Puntos de aparicion: al final de los senderos
+    static void AsignarAparicion()
+    {
         GestorRondas gestor = Object.FindAnyObjectByType<GestorRondas>();
         if (gestor != null)
         {
@@ -220,17 +229,16 @@ public static partial class CreadorMonserrate
         if (!AssetDatabase.IsValidFolder(Carpeta + "/Materiales")) AssetDatabase.CreateFolder(Carpeta, "Materiales");
         if (!AssetDatabase.IsValidFolder(Carpeta + "/Texturas")) AssetDatabase.CreateFolder(Carpeta, "Texturas");
 
-        Texture2D adoquin = TexturaPiedra("Adoquin", 1234, 6, 0.62f, 0.6f, 0.57f, 0.32f);
-        Texture2D muro = TexturaPiedra("MuroPiedra", 777, 4, 0.72f, 0.68f, 0.6f, 0.4f);
+        Texture2D adoquin = TexturaPiedra("Adoquin", 1234, 6, 0.66f, 0.62f, 0.56f, 0.62f);
+        Texture2D muro = TexturaPiedra("MuroPiedra", 777, 6, 0.62f, 0.54f, 0.42f, 0.5f);
 
         Mat("Blanco", new Color(0.95f, 0.94f, 0.9f), 0.15f);
-        Mat("Teja", new Color(0.72f, 0.28f, 0.17f), 0.1f);
+        CrearMaterialesFoto();
         Mat("PiedraPiso", Color.white, 0.1f, adoquin);
         Mat("PiedraMuro", Color.white, 0.05f, muro);
-        Mat("Camino", new Color(0.55f, 0.48f, 0.38f), 0.05f, adoquin);
-        Mat("Cesped", new Color(0.32f, 0.46f, 0.22f), 0.05f);
-        Mat("Seto", new Color(0.2f, 0.38f, 0.17f), 0.05f);
-        Mat("Montana", new Color(0.26f, 0.38f, 0.22f), 0f);
+        Mat("Camino", new Color(0.85f, 0.5f, 0.36f), 0.05f, adoquin);
+        Mat("Cesped", new Color(0.25f, 0.33f, 0.14f), 0.05f);
+        Mat("Seto", new Color(0.13f, 0.22f, 0.08f), 0.05f);
         Mat("MontanaLejos", new Color(0.34f, 0.44f, 0.46f), 0f);
         Mat("Pino", new Color(0.11f, 0.27f, 0.15f), 0f);
         Mat("Tronco", new Color(0.33f, 0.22f, 0.14f), 0f);
@@ -248,7 +256,6 @@ public static partial class CreadorMonserrate
         Mat("Ladrillo2", new Color(0.55f, 0.29f, 0.2f), 0f);
         Mat("Gris", new Color(0.62f, 0.62f, 0.62f), 0f);
         Mat("Crema", new Color(0.86f, 0.81f, 0.7f), 0f);
-        Mat("SueloCiudad", new Color(0.4f, 0.44f, 0.37f), 0f);
         Material lampara = Mat("Lampara", new Color(1f, 0.88f, 0.6f), 0.2f);
         lampara.EnableKeyword("_EMISSION");
         lampara.SetColor("_EmissionColor", new Color(1f, 0.8f, 0.5f) * 2.5f);
@@ -295,7 +302,7 @@ public static partial class CreadorMonserrate
         {
             cortes[f] = new List<float>();
             tonos[f] = new List<float>();
-            float x = Random.Range(0f, 30f);
+            float x = 0f; // desde el borde: si no, queda una franja negra en cada repeticion
             while (x < tam + 60f)
             {
                 cortes[f].Add(x);
@@ -410,8 +417,8 @@ public static partial class CreadorMonserrate
         float a = ancho * 0.5f, l = largo * 0.5f;
         Vector3 i0 = new Vector3(-a, 0, -l), d0 = new Vector3(a, 0, -l), t0 = new Vector3(0, alto, -l);
         Vector3 i1 = new Vector3(-a, 0, l), d1 = new Vector3(a, 0, l), t1 = new Vector3(0, alto, l);
-        mb.Cuad(i0, t0, t1, i1, new Vector3(-alto, a, 0));
-        mb.Cuad(d0, d1, t1, t0, new Vector3(alto, a, 0));
+        mb.Teja(i1, i0, t0, t1, new Vector3(-alto, a, 0));
+        mb.Teja(d0, d1, t1, t0, new Vector3(alto, a, 0));
         mb.Cuad(i0, i1, d1, d0, Vector3.down);
         mb.Tri(i0, d0, t0, Vector3.back, 1);
         mb.Tri(i1, t1, d1, Vector3.forward, 1);
@@ -510,6 +517,18 @@ public static partial class CreadorMonserrate
             Tri(a, c, d, fuera, sub);
         }
 
+        // Cara de tejado: a-b es el alero, c-d la parte de arriba (c = d si termina en punta)
+        public void Teja(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 fuera)
+        {
+            int desde = v.Count;
+            Tri(a, b, c, fuera);
+            if (c != d) Tri(a, c, d, fuera);
+            Vector3 alero = (b - a).normalized;
+            Vector3 sube = Vector3.Cross(Vector3.Cross(b - a, c - a), alero).normalized;
+            for (int i = desde; i < v.Count; i++)
+                uv[i] = new Vector2(Vector3.Dot(v[i] - a, alero), Vector3.Dot(v[i] - a, sube)) / Escala;
+        }
+
         public Mesh Crear(string nombre)
         {
             Mesh m = new Mesh { name = nombre };
@@ -580,8 +599,8 @@ public static partial class CreadorMonserrate
         Grupo("Muros");
         float yB = 0f, yA = AltoTerraza;
         // Plaza baja: sur (abertura central para el sendero sur)
-        Muro("MuroSurOeste", new Vector3(-30f, 0, -30f), new Vector3(-3f, 0, -30f), 1.1f, yB);
-        Muro("MuroSurEste", new Vector3(3f, 0, -30f), new Vector3(30f, 0, -30f), 1.1f, yB);
+        Muro("MuroSurOeste", new Vector3(-30f, 0, -30f), new Vector3(-6f, 0, -30f), 1.1f, yB);
+        Muro("MuroSurEste", new Vector3(6f, 0, -30f), new Vector3(30f, 0, -30f), 1.1f, yB);
         // Oeste (abertura z -26..-20)
         Muro("MuroOesteSur", new Vector3(-30f, 0, -30f), new Vector3(-30f, 0, -26f), 1.1f, yB);
         Muro("MuroOesteNorte", new Vector3(-30f, 0, -20f), new Vector3(-30f, 0, 15f), 1.1f, yB);
@@ -601,90 +620,16 @@ public static partial class CreadorMonserrate
         Muro("TerrazaOesteNorte", new Vector3(-28f, 0, 42f), new Vector3(-28f, 0, 48f), 1.1f, yA);
         Muro("TerrazaEsteSur", new Vector3(28f, 0, 15.3f), new Vector3(28f, 0, 18f), 1.1f, yA);
         Muro("TerrazaEsteNorte", new Vector3(28f, 0, 24f), new Vector3(28f, 0, 48f), 1.1f, yA);
-        Muro("TerrazaNorte", new Vector3(-28f, 0, 48f), new Vector3(28f, 0, 48f), 1.1f, yA);
+        // Norte: abertura x 14..19 para pasar al patio de las casas
+        Muro("TerrazaNorteO", new Vector3(-28f, 0, 48f), new Vector3(14f, 0, 48f), 1.1f, yA);
+        Muro("TerrazaNorteE", new Vector3(19f, 0, 48f), new Vector3(28f, 0, 48f), 1.1f, yA);
     }
 
     // ---------------------------------------------------------------
     // Iglesia y casas
     // ---------------------------------------------------------------
 
-    static void ConstruirIglesia()
-    {
-        Grupo("Iglesia");
-        float y = AltoTerraza;
-        // Nave principal: x -10..6, z 22..44
-        Caja("Nave", new Vector3(-2f, y + 5f, 33f), new Vector3(16f, 10f, 22f), "Blanco");
-        Caja("Zocalo", new Vector3(-2f, y + 0.4f, 33f), new Vector3(16.3f, 0.8f, 22.3f), "PiedraMuro", false);
-        Caja("Cornisa", new Vector3(-2f, y + 10.1f, 33f), new Vector3(16.6f, 0.3f, 22.6f), "Blanco", false);
-        Tejado("TejadoNave", new Vector3(-2f, y + 10.25f, 33f), 17.4f, 4.6f, 23.2f, "Teja", "Blanco");
-
-        // Fachada
-        Caja("Puerta", new Vector3(-2f, y + 2.6f, 21.85f), new Vector3(3.2f, 5.2f, 0.4f), "Puerta", false);
-        Caja("MarcoPuerta", new Vector3(-2f, y + 5.45f, 21.9f), new Vector3(4f, 0.5f, 0.3f), "PiedraMuro", false);
-        Cono("Roseton", new Vector3(-2f, y + 11.6f, 21.9f), 1.2f, 1.2f, 0.3f, 16, "Vidrio").transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
-        Caja("VentanaO", new Vector3(-7f, y + 6.5f, 21.9f), new Vector3(1.4f, 2.6f, 0.3f), "Vidrio", false);
-        Caja("VentanaE", new Vector3(3f, y + 6.5f, 21.9f), new Vector3(1.4f, 2.6f, 0.3f), "Vidrio", false);
-        for (int i = 0; i < 4; i++)
-        {
-            float zv = 26f + i * 5f;
-            Caja("VentanaLadoO" + i, new Vector3(-10.05f, y + 6.5f, zv), new Vector3(0.3f, 2.8f, 1.3f), "Vidrio", false);
-        }
-        // Cruz del frente
-        Caja("CruzFrenteV", new Vector3(-2f, y + 15.9f, 22.2f), new Vector3(0.25f, 1.8f, 0.25f), "MetalNegro", false);
-        Caja("CruzFrenteH", new Vector3(-2f, y + 16.3f, 22.2f), new Vector3(1f, 0.22f, 0.22f), "MetalNegro", false);
-
-        // Portico con columnas (sirve de cobertura)
-        float[] xs = { -9f, -5f, 1f, 5f };
-        foreach (float x in xs)
-        {
-            Caja("Columna", new Vector3(x, y + 2.75f, 18.6f), new Vector3(0.9f, 5.5f, 0.9f), "Blanco");
-            Caja("BaseColumna", new Vector3(x, y + 0.25f, 18.6f), new Vector3(1.2f, 0.5f, 1.2f), "PiedraMuro", false);
-        }
-        Caja("TechoPortico", new Vector3(-2f, y + 5.8f, 20.2f), new Vector3(15.5f, 0.6f, 4.2f), "Blanco", false);
-        Caja("TejaPortico", new Vector3(-2f, y + 6.25f, 20.1f), new Vector3(16.2f, 0.3f, 4.8f), "Teja", false, 0f, -8f);
-
-        // Torre del campanario: x 6..11, z 22..27
-        Caja("Torre", new Vector3(8.5f, y + 9f, 24.5f), new Vector3(5f, 18f, 5f), "Blanco");
-        Caja("CornisaTorre", new Vector3(8.5f, y + 18.2f, 24.5f), new Vector3(5.5f, 0.4f, 5.5f), "Blanco", false);
-        for (int i = 0; i < 3; i++)
-            Caja("VentanaTorre" + i, new Vector3(8.5f, y + 6f + i * 4f, 21.95f), new Vector3(0.9f, 1.8f, 0.2f), "Vidrio", false);
-        float[] esquinas = { -1.9f, 1.9f };
-        foreach (float ex in esquinas)
-            foreach (float ez in esquinas)
-                Caja("PilarCampana", new Vector3(8.5f + ex, y + 20.4f, 24.5f + ez), new Vector3(0.8f, 4f, 0.8f), "Blanco", false);
-        Cono("Campana", new Vector3(8.5f, y + 19.6f, 24.5f), 0.9f, 0.45f, 1.4f, 12, "Bronce");
-        Caja("LosaCampanario", new Vector3(8.5f, y + 22.65f, 24.5f), new Vector3(5.2f, 0.5f, 5.2f), "Blanco", false);
-        Caja("RemateTorre", new Vector3(8.5f, y + 24.15f, 24.5f), new Vector3(3.6f, 2.5f, 3.6f), "Blanco", false);
-        Piramide("TechoTorre", new Vector3(8.5f, y + 25.4f, 24.5f), 4.2f, 3.6f, "Teja");
-        Caja("CruzTorreV", new Vector3(8.5f, y + 30f, 24.5f), new Vector3(0.25f, 2.2f, 0.25f), "MetalNegro", false);
-        Caja("CruzTorreH", new Vector3(8.5f, y + 30.5f, 24.5f), new Vector3(1.2f, 0.22f, 0.22f), "MetalNegro", false);
-    }
-
-    static void Casa(string nombre, Vector3 centroPiso, Vector3 tam, float rotY, int ventanas)
-    {
-        Caja(nombre, centroPiso + Vector3.up * tam.y * 0.5f, tam, "Blanco", true, rotY);
-        Caja(nombre + "_Zocalo", centroPiso + Vector3.up * 0.4f, new Vector3(tam.x + 0.2f, 0.8f, tam.z + 0.2f), "PiedraMuro", false, rotY);
-        Tejado(nombre + "_Tejado", centroPiso + Vector3.up * tam.y, tam.x + 1.2f, 2.8f, tam.z + 1f, "Teja", "Blanco", rotY);
-        Quaternion r = Quaternion.Euler(0f, rotY, 0f);
-        for (int i = 0; i < ventanas; i++)
-        {
-            float x = -tam.x * 0.5f + tam.x * (i + 1f) / (ventanas + 1f);
-            Vector3 p = centroPiso + r * new Vector3(x, tam.y * 0.55f, -tam.z * 0.5f - 0.08f);
-            Caja(nombre + "_Ventana" + i, p, new Vector3(1.3f, 1.8f, 0.2f), "Vidrio", false, rotY);
-            Caja(nombre + "_Balcon" + i, p + r * new Vector3(0, -1.05f, -0.15f), new Vector3(1.7f, 0.15f, 0.5f), "Madera", false, rotY);
-        }
-        Vector3 pp = centroPiso + r * new Vector3(0f, 1.25f, -tam.z * 0.5f - 0.08f);
-        if (ventanas % 2 == 0) Caja(nombre + "_Puerta", pp, new Vector3(1.6f, 2.5f, 0.2f), "Puerta", false, rotY);
-    }
-
-    static void ConstruirCasas()
-    {
-        Grupo("Casas");
-        float y = AltoTerraza;
-        Casa("CasaCural", new Vector3(19f, y, 35f), new Vector3(14f, 7f, 13f), 0f, 4);
-        Casa("Tienda", new Vector3(-18f, y, 42f), new Vector3(11f, 5f, 8f), 0f, 2);
-        Casa("Restaurante", new Vector3(21f, 0f, 11f), new Vector3(11f, 5f, 6f), 0f, 2);
-    }
+    // ConstruirIglesia y ConstruirCasas estan en CreadorMonserrateFoto.cs
 
     // ---------------------------------------------------------------
     // Plaza: cobertura y decoracion
@@ -765,11 +710,7 @@ public static partial class CreadorMonserrate
             c.height = 3f * escala;
             c.center = new Vector3(0, 1.5f * escala, 0);
         }
-        for (int i = 0; i < 3; i++)
-        {
-            float r = (2.1f - i * 0.5f) * escala;
-            Cono("Copa", piso + Vector3.up * (1.6f + i * 1.5f) * escala, r, 0f, 2.6f * escala, 7, "Pino", 0.12f, semilla + i);
-        }
+        CopaSuelta(piso, escala, semilla);
     }
 
     static void ConstruirPlaza()
@@ -811,7 +752,7 @@ public static partial class CreadorMonserrate
         for (int i = 0; i < 4; i++)
         {
             float x = -22f + i * 14f;
-            if (Mathf.Abs(x) < 4f) continue;
+            if (Mathf.Abs(x) < 7f) continue; // entrada de la escalera
             Caja("Banca", new Vector3(x, 0.45f, -28.6f), new Vector3(3f, 0.12f, 0.6f), "Madera");
             Caja("PataBanca", new Vector3(x - 1.2f, 0.2f, -28.6f), new Vector3(0.12f, 0.4f, 0.5f), "MetalNegro", false);
             Caja("PataBanca", new Vector3(x + 1.2f, 0.2f, -28.6f), new Vector3(0.12f, 0.4f, 0.5f), "MetalNegro", false);
@@ -874,8 +815,8 @@ public static partial class CreadorMonserrate
             Vector3 p = inicio + dir * (largo * t);
             Vector3 p1 = p + lado * (ancho * 0.5f + 2.2f + (i % 2));
             Vector3 p2 = p - lado * (ancho * 0.5f + 2.6f + ((i + 1) % 2));
-            p1.y = Mathf.Min(AlturaMontana(new Vector2(p1.x, p1.z - 9f).magnitude), inicio.y - bajada * t) - 0.3f;
-            p2.y = Mathf.Min(AlturaMontana(new Vector2(p2.x, p2.z - 9f).magnitude), inicio.y - bajada * t) - 0.3f;
+            p1.y = AlturaLadera(p1.x, p1.z) - 0.2f;
+            p2.y = AlturaLadera(p2.x, p2.z) - 0.2f;
             Pino(p1, 1f + (i % 3) * 0.2f, false, i * 7 + nombre.Length);
             Pino(p2, 1.1f, false, i * 13 + nombre.Length);
         }
@@ -894,7 +835,7 @@ public static partial class CreadorMonserrate
     static void ConstruirSenderos()
     {
         Grupo("Senderos");
-        Sendero("SenderoSur", new Vector3(0f, 0f, -30f), Vector3.back, 22f, 2.5f, 6f);
+        // Al sur ya no hay sendero: esta la escalera (CreadorMonserrateSubida.cs)
         Sendero("SenderoSurOeste", new Vector3(-30f, 0f, -23f), Vector3.left, 22f, 2.5f, 6f);
         Sendero("SenderoSurEste", new Vector3(30f, 0f, -11f), Vector3.right, 22f, 2.5f, 6f);
         Sendero("SenderoOesteAlto", new Vector3(-28f, AltoTerraza, 39f), Vector3.left, 20f, 1.5f, 6f);
@@ -911,50 +852,12 @@ public static partial class CreadorMonserrate
         return -0.6f - Mathf.Max(0f, r - 52f) / 118f * 94.4f;
     }
 
-    static void ConstruirPaisaje()
+    // ConstruirPaisaje esta en CreadorMonserrateFoto.cs
+
+    static void ConstruirTeleferico()
     {
-        Grupo("Paisaje");
-        Cono("Montana", new Vector3(0f, -95f, 9f), 170f, 52f, 94.4f, 30, "Montana", 0.06f, 3);
-
-        // Pinos en la ladera
-        Random.State antes = Random.state;
-        Random.InitState(2024);
-        for (int i = 0; i < 160; i++)
-        {
-            float ang = Random.Range(0f, Mathf.PI * 2f);
-            float r = Random.Range(58f, 150f);
-            Vector3 p = new Vector3(Mathf.Cos(ang) * r, 0f, 9f + Mathf.Sin(ang) * r);
-            p.y = AlturaMontana(r) - 0.3f;
-            Pino(p, Random.Range(1.2f, 2.4f), false, i);
-        }
-
-        // Cerros a lo lejos (los orientales detras del santuario)
-        for (int i = 0; i < 16; i++)
-        {
-            float ang = Mathf.Lerp(-60f, 200f, i / 15f) * Mathf.Deg2Rad;  // no tapar el occidente (Bogota)
-            float r = Random.Range(330f, 520f);
-            Vector3 p = new Vector3(Mathf.Cos(ang) * r, -95f, Mathf.Sin(ang) * r);
-            float alto = Random.Range(90f, 190f);
-            Cono("Cerro", p, Random.Range(120f, 200f), Random.Range(5f, 25f), alto, 12, "MontanaLejos", 0.15f, i);
-        }
-
-        // Bogota: piso y edificios de ladrillo hacia el occidente
-        Caja("SueloBogota", new Vector3(-520f, -95f, -60f), new Vector3(900f, 1f, 1100f), "SueloCiudad", false);
-        string[] colores = { "Ladrillo", "Ladrillo", "Ladrillo2", "Gris", "Crema" };
-        for (int i = 0; i < 420; i++)
-        {
-            float x = Random.Range(-900f, -230f);
-            float z = Random.Range(-560f, 480f);
-            bool centro = new Vector2(x + 450f, z + 80f).magnitude < 140f;  // edificios altos en el centro
-            float ancho = Random.Range(10f, 26f);
-            float alto = centro ? Random.Range(30f, 110f) : Random.Range(8f, 35f);
-            Caja("Edificio", new Vector3(x, -94.5f + alto * 0.5f, z), new Vector3(ancho, alto, Random.Range(10f, 26f)),
-                colores[Random.Range(0, colores.Length)], false, Random.Range(-20f, 20f));
-        }
-        Random.state = antes;
-
         // Torre del teleferico con sus cables bajando a la ciudad
-        Vector3 baseTorre = new Vector3(-44f, AlturaMontana(Mathf.Sqrt(44f * 44f + 49f * 49f)) - 0.5f, -40f);
+        Vector3 baseTorre = new Vector3(-44f, AlturaLadera(-44f, -40f) - 0.5f, -40f);
         float altoTorre = 18f;
         float[] e = { -1.2f, 1.2f };
         foreach (float ex in e)
