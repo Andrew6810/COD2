@@ -116,9 +116,60 @@ public class BrazosProcedurales : MonoBehaviour
     // ---------------------------------------------------------------
 
     // Empieza una accion: guarda el arma de la mano y bloquea el disparo
+    // ---------------------------------------------------------------
+    // Modo sin armas de fuego (ronda apagon): se guarda el arma y quedan los brazos
+    // con el machete. El machete y las granadas siguen funcionando.
+    // ---------------------------------------------------------------
+    public bool SinArmas { get; private set; }
+    readonly List<Renderer> escondidosModo = new List<Renderer>();
+
+    public void ModoSinArmas(bool activar)
+    {
+        if (activar == SinArmas) return;
+        if (activar)
+        {
+            if (Ocupado) return;   // se intenta otra vez al terminar la accion
+            SinArmas = true;
+            PonerCapa();
+            WeaponController arma = armas != null ? armas.GetActiveWeapon() : null;
+            escondidosModo.Clear();
+            if (arma != null)
+                foreach (Renderer r in arma.GetComponentsInChildren<Renderer>())
+                    if (r.enabled) { r.enabled = false; escondidosModo.Add(r); }
+            if (armas != null) armas.enabled = false;
+            modelo = BuscarModelo(arma);
+            if (modelo != null) { modelo.raiz.gameObject.SetActive(true); PonerCapa(modelo.raiz); }
+            else { MostrarBrazo(true, true); MostrarBrazo(false, true); }
+        }
+        else
+        {
+            SinArmas = false;
+            if (Ocupado)
+            {
+                // Termina la accion que este haciendo y ahi si se devuelve el arma
+                escondidos.AddRange(escondidosModo);
+                escondidosModo.Clear();
+                return;
+            }
+            foreach (Renderer r in escondidosModo) if (r != null) r.enabled = true;
+            escondidosModo.Clear();
+            if (armas != null) armas.enabled = true;
+            MostrarBrazo(true, false);
+            MostrarBrazo(false, false);
+            if (modelo != null) modelo.raiz.gameObject.SetActive(false);
+            modelo = null;
+        }
+    }
+
     public bool Empezar(bool brazoDerecho, bool brazoIzquierdo)
     {
         if (Ocupado) return false;
+        if (SinArmas)
+        {
+            // Ya estan los brazos afuera y el arma guardada
+            Ocupado = true;
+            return true;
+        }
         Ocupado = true;
         PonerCapa();
         escondidos.Clear();
@@ -150,6 +201,7 @@ public class BrazosProcedurales : MonoBehaviour
 
     public void Terminar()
     {
+        if (SinArmas) { Ocupado = false; return; }
         foreach (Renderer r in escondidos) if (r != null) r.enabled = true;
         escondidos.Clear();
         if (armas != null) armas.enabled = true;
@@ -303,6 +355,10 @@ public class BrazosProcedurales : MonoBehaviour
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
         brazosMalla.updateWhenOffscreen = true;
+
+        // Si el arma usa los brazos del protagonista, la copia tambien
+        BrazosProtagonista bp = copia.GetComponentInChildren<BrazosProtagonista>(true);
+        if (bp != null) bp.Reactivar();
 
         ModeloBrazos m = new ModeloBrazos
         {

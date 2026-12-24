@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Unity.FPS.Game;
-using Unity.FPS.Gameplay;
 
 // Hitbox pegada al modelo: una pieza por cada parte del cuerpo (cabeza, cuello,
 // cadera, columna, pecho, brazos, antebrazos, manos, muslos, canillas y pies).
@@ -25,6 +24,7 @@ public class HitboxModelo : MonoBehaviour
         public Vector3 tamBase;      // caja: tamano; capsula: (radio, alto, 0) — en unidades del hueso
         public Vector3 centroBase;
         public Transform ver;
+        public Transform ancla;      // punto pegado al hueso (sin colision)
     }
 
     readonly List<Pieza> piezas = new List<Pieza>();
@@ -71,7 +71,11 @@ public class HitboxModelo : MonoBehaviour
     // Borrar las piezas y volverlas a medir con la pose de ahora (lo mejor es en pose T)
     public void Rearmar()
     {
-        foreach (Pieza pz in piezas) if (pz.col != null) Destroy(pz.col.gameObject);
+        foreach (Pieza pz in piezas)
+        {
+            if (pz.col != null) Destroy(pz.col.gameObject);
+            if (pz.ancla != null) Destroy(pz.ancla.gameObject);
+        }
         piezas.Clear();
         huesosUsados.Clear();
         viendo = false;
@@ -109,10 +113,7 @@ public class HitboxModelo : MonoBehaviour
                 while (x != null && !huesosUsados.ContainsKey(x)) x = x.parent;
                 destino[i] = x;
             }
-            Mesh m = new Mesh();
-            smr.BakeMesh(m, true);
-            Vector3[] v = m.vertices;
-            Transform tr = smr.transform;
+            Vector3[] v = VerticesEnMundo(smr);
             int n = Mathf.Min(v.Length, pesos.Length);
             for (int i = 0; i < n; i++)
             {
@@ -120,9 +121,8 @@ public class HitboxModelo : MonoBehaviour
                 if (p.weight0 < 0.4f || p.boneIndex0 >= destino.Length) continue;
                 Transform d = destino[p.boneIndex0];
                 if (d == null) continue;
-                vertices[d].Add(tr.position + tr.rotation * v[i]);
+                vertices[d].Add(v[i]);
             }
-            Destroy(m);
         }
 
         // Crear una pieza por hueso
@@ -154,8 +154,51 @@ public class HitboxModelo : MonoBehaviour
                 if (!c.isTrigger && c.GetComponent<IgnoreHitDetection>() == null) { c.gameObject.AddComponent<IgnoreHitDetection>(); break; }
             ultimoGrosor = -1f;
             Aplicar();
-            Debug.Log("[COD2] Hitbox pegada al modelo: " + piezas.Count + " piezas en " + name);
         }
+    }
+
+    // Los vertices de la malla tal como se ven ahora, en el mundo.
+    // Segun el modelo, "BakeMesh" a veces deja la malla sin la escala de los padres
+    // (por eso la hitbox salia mas chiquita y mas abajo). Se prueban las dos formas y
+    // se queda con la que de verdad cae sobre los huesos.
+    Vector3[] VerticesEnMundo(SkinnedMeshRenderer smr)
+    {
+        Transform tr = smr.transform;
+        Mesh m1 = new Mesh(); smr.BakeMesh(m1, true);
+        Mesh m2 = new Mesh(); smr.BakeMesh(m2, false);
+        Vector3[] a = m1.vertices, b = m2.vertices;
+        Destroy(m1); Destroy(m2);
+        Matrix4x4 mundo = tr.localToWorldMatrix;
+        Vector3[] opA = new Vector3[a.Length], opB = new Vector3[b.Length], opC = new Vector3[b.Length];
+        for (int i = 0; i < a.Length; i++) opA[i] = tr.position + tr.rotation * a[i];
+        for (int i = 0; i < b.Length; i++) { opB[i] = mundo.MultiplyPoint3x4(b[i]); opC[i] = tr.position + tr.rotation * b[i]; }
+
+        // Huesos de referencia: cabeza, manos y pies
+        List<Vector3> refs = new List<Vector3>();
+        foreach (HumanBodyBones hb in new[] { HumanBodyBones.Head, HumanBodyBones.LeftHand, HumanBodyBones.RightHand, HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot, HumanBodyBones.LeftLowerArm, HumanBodyBones.RightLowerArm })
+        {
+            Transform t = animador.GetBoneTransform(hb);
+            if (t != null) refs.Add(t.position);
+        }
+        float eA = Error(opA, refs), eB = Error(opB, refs), eC = Error(opC, refs);
+        Vector3[] mejor = opA; float e = eA;
+        if (eB < e) { mejor = opB; e = eB; }
+        if (eC < e) { mejor = opC; e = eC; }
+        return mejor;
+    }
+
+    // Que tan lejos queda cada hueso del vertice mas cercano (en promedio)
+    static float Error(Vector3[] puntos, List<Vector3> huesos)
+    {
+        if (huesos.Count == 0 || puntos.Length == 0) return float.MaxValue;
+        float suma = 0f;
+        foreach (Vector3 h in huesos)
+        {
+            float min = float.MaxValue;
+            for (int i = 0; i < puntos.Length; i += 3) { float d = (puntos[i] - h).sqrMagnitude; if (d < min) min = d; }
+            suma += Mathf.Sqrt(min);
+        }
+        return suma / huesos.Count;
     }
 
     void CrearPieza(Parte parte, Transform hueso, List<Vector3> lista, Quaternion marco, bool caja, Transform hacia)
@@ -200,11 +243,18 @@ public class HitboxModelo : MonoBehaviour
         if (tam.x < 0.01f || tam.y < 0.01f) return;
 
         bool esCabeza = parte == Parte.Cabeza;
+        // El ancla va pegada al hueso y sigue la animacion. La colision NO cuelga del hueso:
+        // va suelta en el jefe (escala 1) y copia al ancla cada cuadro. Asi la fisica no se
+        // desfasa por las escalas raras de los huesos del modelo.
+        GameObject ancla = new GameObject("Ancla_" + hueso.name);
+        ancla.transform.SetParent(hueso, false);
+        ancla.transform.position = origen + marco * centroMarco;
+        ancla.transform.rotation = marco;
+
         GameObject g = new GameObject(esCabeza ? ZonasDano.NombreZona : "Hitbox_" + hueso.name);
         g.layer = gameObject.layer;
-        g.transform.SetParent(hueso, false);
-        g.transform.position = origen + marco * centroMarco;
-        g.transform.rotation = marco;
+        g.transform.SetParent(transform, false);
+        g.transform.SetPositionAndRotation(ancla.transform.position, ancla.transform.rotation);
         float esc = Mathf.Max(0.0001f, g.transform.lossyScale.x);
 
         Pieza pz = new Pieza { parte = parte, hueso = hueso, caja = caja };
@@ -224,6 +274,7 @@ public class HitboxModelo : MonoBehaviour
             pz.tamBase = new Vector3(tam.x / esc, tam.y / esc, 0f);
         }
         pz.dano = g.AddComponent<Damageable>();
+        pz.ancla = ancla.transform;
         piezas.Add(pz);
     }
 
@@ -278,47 +329,16 @@ public class HitboxModelo : MonoBehaviour
         }
     }
 
-    void OnEnable() { ProjectileStandard.AlImpactar += AlImpactar; }
-    void OnDisable() { ProjectileStandard.AlImpactar -= AlImpactar; }
-
-    // Diagnostico: que le pego a la bala cerca del jefe
-    void AlImpactar(ProjectileStandard bala, Vector3 punto, Collider col)
-    {
-        if (ajuste == null || !ajuste.mostrar || col == null) return;
-        if (Vector3.Distance(punto, transform.position) > 6f) return;
-        Damageable d = col.GetComponent<Damageable>();
-        Debug.Log("[COD2] Bala cerca del jefe pego en: " + col.name + " (trigger=" + col.isTrigger + ", dano=" + (d != null) + ", vida=" + (d != null && d.Health != null) + ")");
-    }
-
     void LateUpdate()
     {
         if (muerto || piezas.Count == 0 || ajuste == null) return;
-        // Que la fisica vea las piezas donde se dibujan (si no, las balas apuntan a la pose vieja)
+        // Las colisiones siguen a sus anclas (pegadas a los huesos)
+        foreach (Pieza pz in piezas)
+            if (pz.col != null && pz.ancla != null)
+                pz.col.transform.SetPositionAndRotation(pz.ancla.position, pz.ancla.rotation);
+        // Que la fisica vea las piezas donde se dibujan
         Physics.SyncTransforms();
 
-        // Diagnostico: al disparar, que hay en la mira
-        if (ajuste.mostrar && UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.wasPressedThisFrame && Camera.main != null)
-        {
-            Transform c = Camera.main.transform;
-            RaycastHit[] hits = Physics.RaycastAll(c.position, c.forward, 80f, ~0, QueryTriggerInteraction.Collide);
-            System.Array.Sort(hits, (x, y) => x.distance.CompareTo(y.distance));
-            string lista = "";
-            for (int i = 0; i < hits.Length && i < 6; i++) lista += hits[i].collider.name + (hits[i].collider.isTrigger ? "(T)" : "") + " " + hits[i].distance.ToString("0.0") + "m | ";
-            Debug.Log("[COD2] En la mira: " + (lista == "" ? "nada" : lista));
-            // Prueba directa contra la cabeza
-            foreach (Pieza pz in piezas)
-            {
-                if (pz.parte != Parte.Cabeza || pz.col == null) continue;
-                Ray rayo = new Ray(c.position, c.forward);
-                bool fisica = pz.col.Raycast(rayo, out RaycastHit hc, 100f);
-                Renderer rv = pz.ver != null ? pz.ver.GetComponent<Renderer>() : null;
-                bool dibujo = rv != null && rv.bounds.IntersectRay(rayo);
-                Debug.Log("[COD2] Prueba cabeza: camara=" + Camera.main.name + " activa=" + pz.col.enabled + "/" + pz.col.gameObject.activeInHierarchy +
-                          " fisica=" + fisica + " dibujo=" + dibujo + " centroColision=" + pz.col.bounds.center.ToString("F2") + " tamColision=" + pz.col.bounds.size.ToString("F2") +
-                          (rv != null ? " centroDibujo=" + rv.bounds.center.ToString("F2") + " tamDibujo=" + rv.bounds.size.ToString("F2") : "") +
-                          " capa=" + LayerMask.LayerToName(pz.col.gameObject.layer));
-            }
-        }
         float firma = ajuste.grosor * 7f + ajuste.grosorCabeza * 13f + ajuste.grosorTorso * 17f + ajuste.grosorBrazos * 19f + ajuste.grosorPiernas * 23f
                     + ajuste.multiplicador * 29f + ajuste.multiplicadorTorso * 31f + ajuste.multiplicadorBrazos * 37f + ajuste.multiplicadorPiernas * 41f;
         if (!Mathf.Approximately(firma, ultimoGrosor)) { ultimoGrosor = firma; Aplicar(); }
@@ -336,8 +356,8 @@ public class HitboxModelo : MonoBehaviour
         {
             if (mostrar && pz.ver == null)
             {
-                Color c = pz.parte == Parte.Cabeza ? new Color(1f, 0.15f, 0.1f, 0.4f)
-                        : pz.parte == Parte.Torso ? new Color(0.2f, 1f, 0.3f, 0.28f)
+                Color c = pz.parte == Parte.Cabeza ? new Color(1f, 0.15f, 0.1f, 0.35f)
+                        : pz.parte == Parte.Torso ? new Color(0.2f, 1f, 0.3f, 0.25f)
                         : pz.parte == Parte.Brazos ? new Color(1f, 0.85f, 0.2f, 0.3f)
                         : new Color(0.3f, 0.55f, 1f, 0.3f);
                 pz.ver = Figura(pz.caja ? PrimitiveType.Cube : PrimitiveType.Capsule, pz.col.transform, c);
@@ -370,15 +390,32 @@ public class HitboxModelo : MonoBehaviour
         g.name = "VerHitbox";
         Destroy(g.GetComponent<Collider>());
         g.transform.SetParent(padre, false);
-        Material m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-        m.SetFloat("_Surface", 1f);
-        m.SetFloat("_Blend", 0f);
-        m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-        m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-        m.SetFloat("_ZWrite", 0f);
-        m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-        m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-        m.SetColor("_BaseColor", color);
+        // Se dibuja ENCIMA de todo (aunque este dentro del cuerpo), para ver la pieza completa
+        Material m;
+        Shader encima = Shader.Find("Hidden/Internal-Colored");
+        if (encima != null)
+        {
+            m = new Material(encima);
+            m.SetColor("_Color", color);
+            m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Back);
+            m.SetInt("_ZWrite", 0);
+            m.SetInt("_ZTest", (int)UnityEngine.Rendering.CompareFunction.Always);
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Overlay;
+        }
+        else
+        {
+            m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            m.SetColor("_BaseColor", color);
+        }
         MeshRenderer r = g.GetComponent<MeshRenderer>();
         r.sharedMaterial = m;
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

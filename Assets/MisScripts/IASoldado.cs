@@ -104,6 +104,7 @@ public class IASoldado : MonoBehaviour
 
     public void Distraer(Vector3 punto, float segundos)
     {
+        if (!enabled || agente == null) return;   // macheteros del apagon no se distraen
         distraidoHasta = Time.time + segundos;
         ultimaPosicionVista = punto;
         loVeo = false;
@@ -112,23 +113,39 @@ public class IASoldado : MonoBehaviour
         IrA(punto);
     }
 
+    // Ronda apagon: deja de disparar y le pasa el control a IAMachetero
+    public void ModoMachetero()
+    {
+        Disparando = false;
+        EstadoActual = Estado.Acercarse;
+        enabled = false;
+    }
+
     public void Aturdir(float segundos)
     {
         aturdidoHasta = Time.time + segundos;
         Disparando = false;
     }
 
-    void Start()
+    // En Awake (y no en Start) para que funcione aunque este script se apague
+    // antes de arrancar (los macheteros del apagon lo apagan de una)
+    void Awake()
     {
         controlador = GetComponent<EnemyController>();
         agente = GetComponent<NavMeshAgent>();
+        // La plantilla lanza estos avisos sin revisar si alguien los escucha.
+        if (controlador != null)
+        {
+            controlador.onDetectedTarget += AvisoVacio;
+            controlador.onLostTarget += AvisoVacio;
+            controlador.onAttack += AvisoVacio;
+        }
+    }
+
+    void Start()
+    {
         vida = GetComponent<Health>();
         if (vida != null) vida.OnDamaged += AlRecibirDano;
-
-        // La plantilla lanza estos avisos sin revisar si alguien los escucha.
-        controlador.onDetectedTarget += AvisoVacio;
-        controlador.onLostTarget += AvisoVacio;
-        controlador.onAttack += AvisoVacio;
 
         PlayerCharacterController pj = FindAnyObjectByType<PlayerCharacterController>();
         if (pj != null)
@@ -253,7 +270,7 @@ public class IASoldado : MonoBehaviour
         Vector3 origen = controlador.DetectionModule != null && controlador.DetectionModule.DetectionSourcePoint != null
             ? controlador.DetectionModule.DetectionSourcePoint.position
             : transform.position + Vector3.up * 1.6f;
-        return HayVista(origen, rangoDisparo + 15f);
+        return HayVista(origen, (rangoDisparo + 15f) * RondasEspeciales.MultiplicadorVision);   // apagon/aguacero: ven menos
     }
 
     // ¿Desde este punto se ve el pecho del jugador?

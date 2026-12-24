@@ -26,6 +26,14 @@ public class RifleEnMano : MonoBehaviour
     public bool invertirPunta = false;
 
     Transform rifle;
+
+    // Esconder/mostrar el arma (los macheteros del apagon no la usan)
+    public void Esconder(bool esconder)
+    {
+        escondido = esconder;
+        if (rifle != null) rifle.gameObject.SetActive(!esconder);
+    }
+    bool escondido;
     Transform puntaA;
     Transform puntaB;
     WeaponController arma;
@@ -142,6 +150,7 @@ public class RifleEnMano : MonoBehaviour
 
     void LateUpdate()
     {
+        if (escondido) { if (rifle != null && rifle.gameObject.activeSelf) rifle.gameObject.SetActive(false); return; }
         if (rifle == null) return;
 
         if (ajustarEnVivo) AplicarAjuste();

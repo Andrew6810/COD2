@@ -21,7 +21,7 @@ public static class SistemaCoberturas
 
     // Con la recarga de dominio apagada los datos estaticos sobreviven: limpiar en cada Play
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void Reiniciar()
+    public static void Reiniciar()
     {
         puntos = null;
     }

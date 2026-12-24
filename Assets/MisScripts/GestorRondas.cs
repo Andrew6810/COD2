@@ -30,6 +30,25 @@ public class GestorRondas : MonoBehaviour
     [Tooltip("Maximo vivos al tiempo de pesados y de francotiradores")]
     public int maxEspecialesVivos = 2;
 
+    [Header("Protagonista")]
+    [Tooltip("Modelo del protagonista (Assets/Protagonista). Sus brazos reemplazan los de las armas. Se llena con Herramientas > Preparar protagonista")]
+    public GameObject protagonistaModelo;
+    [Tooltip("Animaciones del cuerpo completo del protagonista (se llenan solas con Herramientas > Preparar protagonista)")]
+    public AnimationClip protagonistaQuieto, protagonistaCaminar, protagonistaCorrer;
+    [Tooltip("Caminata imponente para la cinematica (opcional). Pongan el .fbx de Mixamo en Assets/Protagonista/Animaciones y corran Herramientas > Preparar protagonista")]
+    public AnimationClip protagonistaCaminarCinematica;
+    [Range(0.5f, 1.6f)] public float velocidadCaminarCinematica = 1f;
+    [Tooltip("El jugador usa el cuerpo completo del protagonista (piernas al mirar abajo, sombra completa)")]
+    public bool cuerpoCompleto = true;
+
+    [Header("Cinematica")]
+    [Tooltip("Vuelo de camara por Monserrate antes de la ronda 1 (se salta con ESPACIO)")]
+    public bool cinematicaInicial = true;
+
+    [Header("Rondas especiales")]
+    [Tooltip("Para probar: escojan una y saldra en TODAS las rondas desde la 1. Dejenlo en Ninguna para jugar normal.")]
+    public TipoEspecial probarRondaEspecial = TipoEspecial.Ninguna;
+
     [Header("Granadas (se llenan solos)")]
     public GameObject vfxExplosion;
     public AudioClip sonidoExplosion;
@@ -147,6 +166,18 @@ public class GestorRondas : MonoBehaviour
     }
 #endif
 
+    void Awake()
+    {
+        // Antes que cualquier arma arranque, para que usen los brazos del protagonista
+        BrazosProtagonista.Modelo = protagonistaModelo;
+        CuerpoProtagonista.ClipQuieto = protagonistaQuieto;
+        CuerpoProtagonista.ClipCaminar = protagonistaCaminar;
+        CuerpoProtagonista.ClipCorrer = protagonistaCorrer;
+        CuerpoProtagonista.ClipCaminarCine = protagonistaCaminarCinematica;
+        CuerpoProtagonista.VelocidadClipCine = velocidadCaminarCinematica;
+        if (cuerpoCompleto && protagonistaModelo != null) CuerpoProtagonista.Crear(protagonistaModelo);
+    }
+
     void Start()
     {
 #if UNITY_EDITOR
@@ -191,8 +222,12 @@ public class GestorRondas : MonoBehaviour
         }
         // Sensaciones (sacudon, numeros de dano, sonidos), estadisticas y pantalla final
         Estadisticas.Reiniciar();
+        SistemaCoberturas.Reiniciar();   // por si se volvio a cargar el nivel (Jugar de nuevo)
         if (GetComponent<Sensaciones>() == null) gameObject.AddComponent<Sensaciones>();
         if (GetComponent<PantallaFinal>() == null) gameObject.AddComponent<PantallaFinal>();
+        RondasEspeciales especiales = GetComponent<RondasEspeciales>();
+        if (especiales == null) especiales = gameObject.AddComponent<RondasEspeciales>();
+        especiales.forzar = probarRondaEspecial;
 
         // Mecanicas del jugador: barrida y saltar muros, machetazo (V), granadas (G / T)
         if (pj.GetComponent<BrazosProcedurales>() == null) pj.gameObject.AddComponent<BrazosProcedurales>();
@@ -203,11 +238,16 @@ public class GestorRondas : MonoBehaviour
         gr.vfxExplosion = vfxExplosion;
         gr.sonidoExplosion = sonidoExplosion;
 
+        if (cinematicaInicial && probarRondaEspecial == TipoEspecial.Ninguna && GetComponent<CinematicaInicial>() == null)
+            gameObject.AddComponent<CinematicaInicial>();
         StartCoroutine(CicloDeRondas());
     }
 
     IEnumerator CicloDeRondas()
     {
+        // Esperar a que termine la cinematica inicial
+        while (CinematicaInicial.Corriendo) yield return null;
+
         // Unos segundos para prepararse antes de la primera ronda
         preparando = true;
         yield return new WaitForSeconds(3f);
@@ -225,9 +265,14 @@ public class GestorRondas : MonoBehaviour
             }
 
             enemigosPorAparecer = enemigosRonda1 + (RondaActual - 1) * enemigosExtraPorRonda;
+            bool rondaDeJefe = jefeModelo != null && rondaJefe > 0 && RondaActual % rondaJefe == 0;
+
+            // Ronda especial (apagon, aguacero, estampida)
+            if (RondasEspeciales.Instancia != null)
+                enemigosPorAparecer = Mathf.RoundToInt(enemigosPorAparecer * RondasEspeciales.Instancia.EmpezarRonda(RondaActual, rondaDeJefe));
 
             // Ronda de jefe: sale unos segundos despues de empezar
-            if (jefeModelo != null && rondaJefe > 0 && RondaActual % rondaJefe == 0)
+            if (rondaDeJefe)
             {
                 jefePendiente = true;
                 StartCoroutine(JefeEnUnRato(4f));
@@ -245,7 +290,7 @@ public class GestorRondas : MonoBehaviour
                         enemigosPorAparecer--;
                     }
                 }
-                yield return new WaitForSeconds(tiempoEntreApariciones);
+                yield return new WaitForSeconds(tiempoEntreApariciones * (RondasEspeciales.Actual == TipoEspecial.Estampida ? 0.55f : 1f));
             }
 
             // Esperar a que mueran todos (y a que salga el jefe si toca)
@@ -254,6 +299,8 @@ public class GestorRondas : MonoBehaviour
                 if (JugadorMuerto()) yield break;
                 yield return null;
             }
+
+            if (RondasEspeciales.Instancia != null) RondasEspeciales.Instancia.TerminarRonda();
 
             // Avisar que termino la ronda (cada cierto numero de rondas sale la pantalla de mejoras)
             if (GestorMejoras.Instancia != null)
@@ -290,6 +337,10 @@ public class GestorRondas : MonoBehaviour
         GameObject prefab = prefabsEnemigos[Random.Range(0, prefabsEnemigos.Length)];
         ClaseSoldado clase = ElegirClase();
         GameObject enemigo = CrearEnemigo(prefab, posicion, punto.rotation, clase);
+        // Desde la ronda 2 los soldados tambien tiran granadas
+        if (RondaActual >= 2 && (clase == ClaseSoldado.Soldado || clase == ClaseSoldado.Pesado))
+            enemigo.AddComponent<LanzaGranadasEnemigo>();
+        RondasEspeciales.AjustarEnemigo(enemigo);
         TipoSoldado tipo = enemigo.GetComponent<TipoSoldado>();
         int puntosBaja = tipo != null ? tipo.PuntosPorBaja : 50;
         vivosPorClase[clase] = VivosDe(clase) + 1;
@@ -437,6 +488,9 @@ public class GestorRondas : MonoBehaviour
     // Escoge que tipo de soldado sale, segun la ronda
     ClaseSoldado ElegirClase()
     {
+        // Estampida: solo asaltantes
+        if (RondasEspeciales.Actual == TipoEspecial.Estampida && armaEscopeta != null) return ClaseSoldado.Asaltante;
+
         int r = RondaActual;
         float pSoldado = 10f;
         float pAsaltante = r >= rondaAsaltantes ? 3f + r * 0.3f : 0f;

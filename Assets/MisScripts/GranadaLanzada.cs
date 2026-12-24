@@ -21,6 +21,18 @@ public class GranadaLanzada : MonoBehaviour
 
     float inicio;
     bool termino;
+
+    // Granadas que estan en el piso ahora (para poder devolverlas)
+    public static readonly System.Collections.Generic.List<GranadaLanzada> Activas = new System.Collections.Generic.List<GranadaLanzada>();
+    public bool Termino => termino;
+    public float MechaRestante => (mecha >= 0f ? mecha : (tipo == TipoGranada.Tote ? 2.5f : 2.2f)) - (Time.time - inicio);
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void LimpiarLista() { Activas.Clear(); }
+
+    void Awake() { inicio = Time.time; }
+    void OnEnable() { if (!Activas.Contains(this)) Activas.Add(this); }
+    void OnDisable() { Activas.Remove(this); }
     Light luz;
     Rigidbody rb;
 

@@ -149,6 +149,32 @@ public class PoseSoldado : MonoBehaviour
         Listo = true;
     }
 
+    // Ronda apagon: cambiar el correr/caminar/quieto con fusil por animaciones sin arma
+    // (las del jefe sirven porque todos los modelos son humanoides)
+    public bool ModoMachete(AnimationClip correr, AnimationClip quieto)
+    {
+        if (!Listo || !grafo.IsValid()) return false;
+        if (correr != null)
+        {
+            pCorrer = Cambiar(2, pCorrer, correr);
+            pCaminar = Cambiar(1, pCaminar, correr);
+        }
+        if (quieto != null) pQuieto = Cambiar(0, pQuieto, quieto);
+        return true;
+    }
+
+    AnimationClipPlayable Cambiar(int entrada, AnimationClipPlayable viejo, AnimationClip clip)
+    {
+        float peso = piernas.GetInputWeight(entrada);
+        grafo.Disconnect(piernas, entrada);
+        if (viejo.IsValid()) viejo.Destroy();
+        AnimationClipPlayable nuevo = Clip(clip, true);
+        nuevo.SetTime(Random.Range(0f, clip.length));
+        grafo.Connect(nuevo, 0, piernas, entrada);
+        piernas.SetInputWeight(entrada, peso);
+        return nuevo;
+    }
+
     AnimationClipPlayable Clip(AnimationClip c, bool pies)
     {
         AnimationClipPlayable p = AnimationClipPlayable.Create(grafo, c);

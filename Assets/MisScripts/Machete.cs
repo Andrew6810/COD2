@@ -47,13 +47,56 @@ public class Machete : MonoBehaviour
 
     void Update()
     {
+        Reposo();
         if (pj == null || pj.IsDead || Keyboard.current == null || atacando) return;
         if (TiendaArmas.AlgunaAbierta || Time.timeScale < 0.01f) return;
-        if (Keyboard.current.vKey.wasPressedThisFrame && Time.time >= proximo)
+        bool sinArmas = BrazosProcedurales.Instancia != null && BrazosProcedurales.Instancia.SinArmas;
+        bool clic = sinArmas && UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.wasPressedThisFrame;
+        if ((Keyboard.current.vKey.wasPressedThisFrame || clic) && Time.time >= proximo)
         {
             proximo = Time.time + espera;
             StartCoroutine(Tajo());
         }
+    }
+
+    // Ronda apagon: el machete queda en la mano todo el tiempo (clic o V para tajear)
+    float tiempoReposo;
+    void Reposo()
+    {
+        BrazosProcedurales b = BrazosProcedurales.Instancia;
+        if (b == null || machete == null || atacando) return;
+        if (!b.SinArmas || pj == null || pj.IsDead)
+        {
+            if (!atacando && machete.gameObject.activeSelf && (b == null || !b.Ocupado)) machete.gameObject.SetActive(false);
+            return;
+        }
+        if (b.Ocupado)
+        {
+            // Esta lanzando una granada: esconder el machete
+            if (machete.gameObject.activeSelf) machete.gameObject.SetActive(false);
+            return;
+        }
+        if (machete.parent != b.AgarreDerecho)
+        {
+            machete.SetParent(b.AgarreDerecho, false);
+            machete.localPosition = new Vector3(0f, 0f, -0.03f);
+            machete.localRotation = Quaternion.identity;
+            b.PonerCapa(machete);
+        }
+        if (!machete.gameObject.activeSelf) machete.gameObject.SetActive(true);
+        HUDCriollo.ForzarArma("MACHETE", 0.3f);
+
+        // Machete listo, con un vaiven al caminar
+        float vel = 0f;
+        if (pj != null) { Vector3 v = pj.CharacterVelocity; v.y = 0f; vel = v.magnitude; }
+        tiempoReposo += Time.deltaTime * (2f + vel * 1.3f);
+        float vaiven = Mathf.Clamp01(vel / 5f);
+        Vector3 pos = new Vector3(0.27f + Mathf.Sin(tiempoReposo) * 0.012f * vaiven, -0.28f + Mathf.Abs(Mathf.Cos(tiempoReposo)) * 0.015f * vaiven + Mathf.Sin(Time.time * 1.5f) * 0.004f, 0.4f);
+        b.ManoDerecha.localPosition = Vector3.Lerp(b.ManoDerecha.localPosition, pos, 1f - Mathf.Exp(-Time.deltaTime * 12f));
+        Quaternion giro = Quaternion.LookRotation(new Vector3(-0.15f, 0.55f, 1f).normalized, new Vector3(0.3f, 0.2f, -0.5f));
+        b.ManoDerecha.localRotation = Quaternion.Slerp(b.ManoDerecha.localRotation, giro, 1f - Mathf.Exp(-Time.deltaTime * 12f));
+        b.ManoIzquierda.localPosition = new Vector3(-0.3f, -0.65f, 0.2f);
+        b.ManoIzquierda.localRotation = b.GiroNatural(false);
     }
 
     // ---------------------------------------------------------------
@@ -178,7 +221,7 @@ public class Machete : MonoBehaviour
 
         estela.emitting = false;
         estela.Clear();
-        machete.gameObject.SetActive(false);
+        if (!brazos.SinArmas) machete.gameObject.SetActive(false);
         giroCamaraActual = 0f;
         brazos.Terminar();
         proximo = Time.time + espera;   // no se puede spamear
@@ -212,6 +255,11 @@ public class Machete : MonoBehaviour
         Cuadro[] der = (Cuadro[])g.der.Clone();
         Cuadro[] iz = (Cuadro[])g.izq.Clone();
         float saltar = 0f;
+        if (!encadenado && brazos.SinArmas)
+        {
+            // Arrancar desde donde esta el machete en la mano (no desde abajo)
+            der[0] = new Cuadro(0f, mano.localPosition.x, mano.localPosition.y, mano.localPosition.z, 0f, 0f, 1f) { hoja = mano.localRotation * Vector3.forward };
+        }
         if (encadenado)
         {
             // Empezar desde donde quedo el puno, saltandose el "sacar el machete"

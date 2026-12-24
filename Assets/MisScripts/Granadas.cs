@@ -92,6 +92,22 @@ public class Granadas : MonoBehaviour
             ActualizarHUD();
         }
 
+        // Granada enemiga cerca: con la G se recoge y se devuelve (como en COD)
+        GranadaLanzada cercana = GranadaEnemigaMasCercana(9f, out float distanciaGranada);
+        MostrarPeligro(cercana, distanciaGranada);
+        if (cercana != null && distanciaGranada <= distanciaDevolver && Keyboard.current.gKey.wasPressedThisFrame)
+        {
+            BrazosProcedurales b = BrazosProcedurales.Instancia;
+            if (b != null && !b.Ocupado && cercana.MechaRestante > 0.15f)
+            {
+                float queda = cercana.MechaRestante;
+                Destroy(cercana.gameObject);
+                Estadisticas.GranadasDevueltas++;
+                StartCoroutine(AnimarLanzamiento(b, TipoGranada.Granada, queda, true));
+                return;
+            }
+        }
+
         if (Keyboard.current.gKey.wasPressedThisFrame && Time.time >= proximo)
         {
             if (cantidad[(int)Escogida] <= 0)
@@ -103,7 +119,7 @@ public class Granadas : MonoBehaviour
             {
                 BrazosProcedurales brazos = BrazosProcedurales.Instancia;
                 if (brazos == null) Lanzar(null);
-                else if (!brazos.Ocupado) StartCoroutine(AnimarLanzamiento(brazos));
+                else if (!brazos.Ocupado) StartCoroutine(AnimarLanzamiento(brazos, Escogida, -1f, false));
             }
             ActualizarHUD();
         }
@@ -119,12 +135,11 @@ public class Granadas : MonoBehaviour
     static readonly BrazosProcedurales.Pose iApuntar = new BrazosProcedurales.Pose(-0.16f, -0.13f, 0.44f, -15f, 15f, 5f);
 
     // Sacar la granada, echar el brazo para atras y lanzarla
-    IEnumerator AnimarLanzamiento(BrazosProcedurales brazos)
+    IEnumerator AnimarLanzamiento(BrazosProcedurales brazos, TipoGranada tipo, float mechaInicial, bool gratis)
     {
         if (!brazos.Empezar(true, true)) yield break;
         proximo = Time.time + 10f;   // hasta que termine
-        TipoGranada tipo = Escogida;
-        cantidad[(int)tipo]--;
+        if (!gratis) cantidad[(int)tipo]--;
         ActualizarHUD();
 
         Transform mano = brazos.ManoDerecha;
@@ -139,6 +154,7 @@ public class Granadas : MonoBehaviour
 
         // La mecha arranca al sacarla (granada y tote): si se aguanta mucho, explota en la mano
         float mechaTotal = tipo == TipoGranada.Granada ? mechaGranada : tipo == TipoGranada.Tote ? mechaTote : -1f;
+        if (mechaInicial > 0f) mechaTotal = mechaInicial;   // granada devuelta: sigue con la mecha que traia
         float inicio = Time.time;
         bool cocinando = mechaTotal > 0f;
 
@@ -264,7 +280,15 @@ public class Granadas : MonoBehaviour
     {
         Estadisticas.Granadas++;
         fuente.PlayOneShot(sLanzar, 0.7f);
+        Vector3 vel = (cam.transform.forward * fuerzaLanzamiento + Vector3.up * 3f) * fuerza + (cc != null ? cc.velocity * 0.5f : Vector3.zero);
+        LanzarFisica(tipo, origen, vel, gameObject, mecha, vfxExplosion, sonidoExplosion, cc);
+        ActualizarHUD();
+    }
 
+    // Crea una granada de verdad volando (la usan el jugador y los enemigos)
+    public static GranadaLanzada LanzarFisica(TipoGranada tipo, Vector3 origen, Vector3 velocidad, GameObject lanzador, float mecha,
+                                             GameObject vfx, AudioClip sonido, Collider ignorar = null)
+    {
         GameObject g = CrearObjeto(tipo);
         g.transform.SetPositionAndRotation(origen, Random.rotation);
 
@@ -272,18 +296,93 @@ public class Granadas : MonoBehaviour
         rb.mass = 0.4f;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
         rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-        rb.linearVelocity = (cam.transform.forward * fuerzaLanzamiento + Vector3.up * 3f) * fuerza + (cc != null ? cc.velocity * 0.5f : Vector3.zero);
+        rb.linearVelocity = velocidad;
         rb.angularVelocity = Random.insideUnitSphere * 10f;
         Collider col = g.GetComponent<Collider>();
-        if (cc != null && col != null) Physics.IgnoreCollision(col, cc);
+        if (ignorar != null && col != null) Physics.IgnoreCollision(col, ignorar);
+        if (lanzador != null && col != null)
+            foreach (Collider c in lanzador.GetComponentsInChildren<Collider>()) Physics.IgnoreCollision(col, c);
 
         GranadaLanzada gl = g.AddComponent<GranadaLanzada>();
         gl.tipo = tipo;
         gl.mecha = mecha;
-        gl.lanzador = gameObject;
-        gl.vfxExplosion = vfxExplosion;
-        gl.sonidoExplosion = sonidoExplosion;
-        ActualizarHUD();
+        gl.lanzador = lanzador;
+        gl.vfxExplosion = vfx;
+        gl.sonidoExplosion = sonido;
+        return gl;
+    }
+
+    // ---------------------------------------------------------------
+    // Granadas enemigas: aviso en pantalla y devolverlas
+    // ---------------------------------------------------------------
+
+    [Tooltip("Que tan cerca tiene que estar una granada enemiga para poder devolverla con la G")]
+    public float distanciaDevolver = 2.4f;
+    TextMeshProUGUI textoPeligro, flechaPeligro;
+
+    GranadaLanzada GranadaEnemigaMasCercana(float maximo, out float distancia)
+    {
+        distancia = float.MaxValue;
+        GranadaLanzada mejor = null;
+        foreach (GranadaLanzada g in GranadaLanzada.Activas)
+        {
+            if (g == null || g.Termino || g.tipo != TipoGranada.Granada || g.lanzador == gameObject) continue;
+            float d = Vector3.Distance(g.transform.position, transform.position);
+            if (d < distancia && d <= maximo) { distancia = d; mejor = g; }
+        }
+        return mejor;
+    }
+
+    void MostrarPeligro(GranadaLanzada g, float distancia)
+    {
+        if (textoPeligro == null) return;
+        if (g == null) { textoPeligro.text = ""; flechaPeligro.text = ""; return; }
+        bool alcanza = distancia <= distanciaDevolver;
+        float parpadeo = Mathf.Abs(Mathf.Sin(Time.time * 8f));
+        textoPeligro.color = Color.Lerp(new Color(1f, 0.25f, 0.2f), Color.white, alcanza ? 0f : parpadeo * 0.4f);
+        textoPeligro.text = alcanza ? "[G] DEVOLVER GRANADA" : "¡GRANADA!";
+
+        // Flecha alrededor de la mira apuntando hacia la granada
+        Vector3 hacia = g.transform.position - cam.transform.position;
+        Vector3 local = cam.transform.InverseTransformDirection(hacia);
+        float angulo = Mathf.Atan2(local.x, local.z);
+        RectTransform rf = flechaPeligro.rectTransform;
+        rf.anchoredPosition = new Vector2(Mathf.Sin(angulo), Mathf.Cos(angulo)) * 95f;
+        rf.localRotation = Quaternion.Euler(0f, 0f, -angulo * Mathf.Rad2Deg);
+        flechaPeligro.text = "▲";
+        flechaPeligro.color = new Color(1f, 0.25f, 0.2f, 0.6f + 0.4f * parpadeo);
+    }
+
+    void CrearPeligro(Transform canvas)
+    {
+        GameObject o = new GameObject("PeligroGranada", typeof(RectTransform));
+        o.transform.SetParent(canvas, false);
+        RectTransform rt = o.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = new Vector2(0f, -150f);
+        rt.sizeDelta = new Vector2(700f, 50f);
+        textoPeligro = o.AddComponent<TextMeshProUGUI>();
+        textoPeligro.fontSize = 30;
+        textoPeligro.fontStyle = FontStyles.Bold;
+        textoPeligro.alignment = TextAlignmentOptions.Center;
+        textoPeligro.raycastTarget = false;
+        textoPeligro.textWrappingMode = TextWrappingModes.NoWrap;
+        textoPeligro.outlineWidth = 0.22f;
+        textoPeligro.outlineColor = new Color32(0, 0, 0, 230);
+        textoPeligro.text = "";
+
+        GameObject f = new GameObject("FlechaGranada", typeof(RectTransform));
+        f.transform.SetParent(canvas, false);
+        RectTransform rf = f.GetComponent<RectTransform>();
+        rf.anchorMin = rf.anchorMax = rf.pivot = new Vector2(0.5f, 0.5f);
+        rf.sizeDelta = new Vector2(60f, 60f);
+        flechaPeligro = f.AddComponent<TextMeshProUGUI>();
+        flechaPeligro.fontSize = 44;
+        flechaPeligro.alignment = TextAlignmentOptions.Center;
+        flechaPeligro.raycastTarget = false;
+        flechaPeligro.outlineWidth = 0.25f;
+        flechaPeligro.outlineColor = new Color32(0, 0, 0, 230);
+        flechaPeligro.text = "";
     }
 
     static Material Mat(Color c, float brillo)
@@ -305,7 +404,7 @@ public class Granadas : MonoBehaviour
         return p;
     }
 
-    static GameObject CrearObjeto(TipoGranada tipo)
+    public static GameObject CrearObjeto(TipoGranada tipo)
     {
         GameObject raiz = new GameObject(nombres[(int)tipo]);
         SphereCollider sc = raiz.AddComponent<SphereCollider>();
@@ -345,6 +444,8 @@ public class Granadas : MonoBehaviour
         cs.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         cs.referenceResolution = new Vector2(1920, 1080);
         cs.matchWidthOrHeight = 0.5f;
+
+        CrearPeligro(c.transform);
 
         GameObject o = new GameObject("TextoGranadas", typeof(RectTransform));
         o.transform.SetParent(c.transform, false);

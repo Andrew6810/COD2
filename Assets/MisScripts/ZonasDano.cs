@@ -340,7 +340,6 @@ public class ZonasDano : MonoBehaviour
         Vector3 tam = max - min;
         centro = (min + max) * 0.5f;
         radio = Mathf.Clamp(Mathf.Max(tam.x, Mathf.Max(tam.y, tam.z)) * 0.5f, 0.1f, 0.45f);
-        Debug.Log("[COD2] Cabeza medida con la malla en " + name + ": radio " + radio.ToString("0.00") + " m (" + n + " vertices)");
         return true;
     }
 }

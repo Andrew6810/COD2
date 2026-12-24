@@ -3,7 +3,7 @@ using UnityEngine;
 // Estadisticas de la partida para la pantalla final.
 public static class Estadisticas
 {
-    public static int Bajas, BajasCabeza, Jefes, Machetazos, Granadas;
+    public static int Bajas, BajasCabeza, Jefes, Machetazos, Granadas, GranadasDevueltas;
     public static int Disparos, Impactos, ImpactosCabeza;
     public static float DanoHecho, DanoRecibido;
     public static int RachaActual, MejorRacha;
@@ -14,7 +14,7 @@ public static class Estadisticas
 
     public static void Reiniciar()
     {
-        Bajas = BajasCabeza = Jefes = Machetazos = Granadas = 0;
+        Bajas = BajasCabeza = Jefes = Machetazos = Granadas = GranadasDevueltas = 0;
         Disparos = Impactos = ImpactosCabeza = 0;
         DanoHecho = DanoRecibido = 0f;
         RachaActual = MejorRacha = 0;

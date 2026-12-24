@@ -22,6 +22,23 @@ public class PantallaFinal : MonoBehaviour
         if (h != null) h.OnDie += AlMorirJugador;
     }
 
+    bool lista;
+
+    void Update()
+    {
+        if (!lista) return;
+        // Que el mouse siga libre para poder darle a los botones
+        if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
+        if (!Cursor.visible) Cursor.visible = true;
+        // Atajos: ENTER o R = jugar de nuevo
+        var k = UnityEngine.InputSystem.Keyboard.current;
+        if (k != null && (k.enterKey.wasPressedThisFrame || k.rKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame))
+        {
+            lista = false;
+            JugarDeNuevo();
+        }
+    }
+
     void AlMorirJugador()
     {
         if (mostrada) return;
@@ -43,7 +60,11 @@ public class PantallaFinal : MonoBehaviour
         Time.fixedDeltaTime = 0.02f;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
+        // El menu de pausa de la plantilla vuelve a bloquear el mouse con cada clic: apagarlo
+        foreach (MonoBehaviour mb in FindObjectsByType<MonoBehaviour>())
+            if (mb != null && mb.GetType().Name == "InGameMenuManager") mb.enabled = false;
         Construir();
+        lista = true;
     }
 
     void Construir()
@@ -99,10 +120,10 @@ public class PantallaFinal : MonoBehaviour
             Texto(raiz, filas[i, 1], new Vector2(x + 150, y), 30, Color.white, 260, TextAlignmentOptions.Right);
         }
 
+        Texto(raiz, "[ENTER] o [R] para jugar de nuevo", new Vector2(0, -350), 20, new Color(1f, 1f, 1f, 0.5f), 900);
         Boton(raiz, "JUGAR DE NUEVO", new Vector2(-170, -290), new Color(0.75f, 0.17f, 0.14f), () =>
         {
-            Time.timeScale = 1f;
-            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex >= 0 ? SceneManager.GetActiveScene().name : SceneManager.GetActiveScene().path);
+            JugarDeNuevo();
         });
         Boton(raiz, "SALIR", new Vector2(170, -290), new Color(0.2f, 0.2f, 0.22f), () =>
         {
@@ -115,6 +136,25 @@ public class PantallaFinal : MonoBehaviour
 
         Texto(raiz, "RÉCORDS:  ronda " + recordRonda + "   ·   " + PlayerPrefs.GetInt("RecordPuntos", 0).ToString("N0") + " puntos   ·   "
               + PlayerPrefs.GetInt("RecordBajas", 0) + " bajas", new Vector2(0, -390), 22, new Color(1f, 1f, 1f, 0.55f), 1400);
+    }
+
+    // Volver a cargar el nivel desde cero
+    public static void JugarDeNuevo()
+    {
+        Time.timeScale = 1f;
+        Time.fixedDeltaTime = 0.02f;
+        AudioListener.pause = false;
+        Scene escena = SceneManager.GetActiveScene();
+#if UNITY_EDITOR
+        // En el editor se puede cargar aunque la escena no este en Build Settings
+        if (escena.buildIndex < 0)
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(escena.path, new LoadSceneParameters(LoadSceneMode.Single));
+            return;
+        }
+#endif
+        if (escena.buildIndex >= 0) SceneManager.LoadScene(escena.buildIndex);
+        else SceneManager.LoadScene(escena.name);
     }
 
     IEnumerator Aparecer(CanvasGroup g)

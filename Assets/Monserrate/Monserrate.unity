@@ -488030,6 +488030,15 @@ MonoBehaviour:
   rondaFrancotiradores: 3
   rondaPesados: 4
   maxEspecialesVivos: 2
+  protagonistaModelo: {fileID: 919132149155446097, guid: 81bdf4ec92f4ba64bb8bcb7112f9baa2, type: 3}
+  protagonistaQuieto: {fileID: -203655887218126122, guid: 8444f6613a5baa94bb96f648da4633ac, type: 3}
+  protagonistaCaminar: {fileID: -203655887218126122, guid: a42cdd039ce8a2140ab4fc6f2a1f5cc7, type: 3}
+  protagonistaCorrer: {fileID: -203655887218126122, guid: 67c9cf0bf59025246bfdd728d668f5c4, type: 3}
+  protagonistaCaminarCinematica: {fileID: -203655887218126122, guid: dce54496e5a3c06469b012ffc9aa85b1, type: 3}
+  velocidadCaminarCinematica: 1
+  cuerpoCompleto: 1
+  cinematicaInicial: 1
+  probarRondaEspecial: 0
   vfxExplosion: {fileID: 8950624839484268180, guid: 45ce85b82008be84287f2c7e5bf07647, type: 3}
   sonidoExplosion: {fileID: 8300000, guid: cba089de3eef16d46baeda4077140a74, type: 3}
   ajusteHitboxJefe: {fileID: 11400000, guid: acd56cca6fe86334581cd79126e9eb22, type: 2}
@@ -488040,7 +488049,7 @@ MonoBehaviour:
   - {fileID: 7513681485619877811, guid: 7852151cb3d3ec04c9c7c3be7929a36a, type: 3}
   - {fileID: 3626460331248200320, guid: c67797ee24f62c546a552325fc83afae, type: 3}
   nombreJefe: EL COLOSO
-  rondaJefe: 1
+  rondaJefe: 5
   vidaJefe: 1500
   enemigosRonda1: 5
   enemigosExtraPorRonda: 3
