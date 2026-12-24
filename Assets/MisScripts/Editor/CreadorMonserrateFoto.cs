@@ -68,7 +68,10 @@ public static partial class CreadorMonserrate
         ConstruirPaisaje();
         CambiarPinos(mapa.Find("Plaza"));
         CambiarPinos(mapa.Find("Senderos"), 0.65f); // mas pequenos: no atraviesan el muro ni tapan Bogota
+        AbrirEdificios(mapa); // casas e iglesia huecas (CreadorMonserrateInteriores.cs)
         ConstruirDetalles(mapa);
+        ArreglarDetalles(mapa); // CreadorMonserrateArreglos.cs
+        PonerRampas(mapa); // CreadorMonserrateRampas.cs
         bool nav = HornearNavMesh();
         MarcarEstatico(mapa);
         MejorarGraficos.AplicarEnEscena();
@@ -390,15 +393,16 @@ public static partial class CreadorMonserrate
         {
             Vector3 l = Vector3.Cross(Vector3.up, d);
             float largo = d.x == 0f ? tam.x : tam.z, prof = (d.x == 0f ? tam.z : tam.x) * 0.5f;
+            int ventanasLado = Mathf.Clamp(Mathf.FloorToInt(largo / 2.2f), 1, ventanas); // que no queden amontonadas
             for (int p = 0; p < pisos; p++)
-                for (int i = 0; i < ventanas; i++)
+                for (int i = 0; i < ventanasLado; i++)
                 {
-                    if (p == 0 && d == Vector3.back && i == ventanas / 2)
+                    if (p == 0 && d == Vector3.back && i == ventanasLado / 2)
                     {
-                        Arco(nombre + "_Puerta", piso + d * prof + l * ((i + 0.5f) / ventanas - 0.5f) * largo, 1.4f, 2.5f, d, "Puerta");
+                        Arco(nombre + "_Puerta", piso + d * prof + l * ((i + 0.5f) / ventanasLado - 0.5f) * largo, 1.4f, 2.5f, d, "Puerta");
                         continue;
                     }
-                    Vector3 c = piso + d * (prof + 0.03f) + l * ((i + 0.5f) / ventanas - 0.5f) * largo + Vector3.up * (1.9f + p * 3f);
+                    Vector3 c = piso + d * (prof + 0.03f) + l * ((i + 0.5f) / ventanasLado - 0.5f) * largo + Vector3.up * (1.9f + p * 3f);
                     Vector3 s = d.x == 0f ? new Vector3(1.1f, 1.3f, 0.1f) : new Vector3(0.1f, 1.3f, 1.1f);
                     Caja(nombre + "_Marco", c, s + new Vector3(0.24f, 0.24f, 0.24f) - new Vector3(Mathf.Abs(d.x), 0f, Mathf.Abs(d.z)) * 0.26f, "Madera", false);
                     Caja(nombre + "_Ventana", c, s, "Vidrio", false);

@@ -60,7 +60,7 @@ public static partial class CreadorMonserrate
         new Corredor { a = new Vector2(XPorton, ZPorton), dir = Vector2.down, ya = Y3, largo = 0f, bajada = 0f, extra = 104f, pendiente = 0.78f, mitad = 5f, mezcla = 34f }
     };
 
-    static readonly Rect zonaSubida = Rect.MinMaxRect(-30f, -104f, 14f, -33f);
+    static readonly Rect zonaSubida = Rect.MinMaxRect(-30f, -104f, 14f, -26f);
     static readonly Rect zonaCasas = Rect.MinMaxRect(-6f, 48f, 44f, 84f);
 
     static float DistanciaRect(Rect r, float x, float z)
@@ -88,8 +88,19 @@ public static partial class CreadorMonserrate
             d = c.Distancia(new Vector2(x, z), out float t);
             if (d < c.mezcla) y = Mathf.Lerp(y, c.Altura(t) - 0.7f, 1f - Suave(c.mitad, c.mezcla, d));
         }
+        // El monte nunca puede pasar por encima de la plaza, la terraza de la iglesia ni el jardin
+        y = Mathf.Min(y, TopeMonte(zonaPlaza, 0f, x, z));
+        y = Mathf.Min(y, TopeMonte(zonaTerraza, AltoTerraza, x, z));
+        y = Mathf.Min(y, TopeMonte(zonaJardin, Y1, x, z));
         return y;
     }
+
+    static readonly Rect zonaPlaza = Rect.MinMaxRect(-30f, -30f, 30f, 15f);
+    static readonly Rect zonaTerraza = Rect.MinMaxRect(-28f, 15f, 28f, 48f);
+    static readonly Rect zonaJardin = Rect.MinMaxRect(-24f, -53.5f, -6f, -30f);
+
+    // Altura maxima del monte cerca de un piso: 1 m por debajo, y va subiendo al alejarse
+    static float TopeMonte(Rect r, float piso, float x, float z) => piso - 1f + Mathf.Max(0f, DistanciaRect(r, x, z) - 7.5f) * 0.8f;
 
     // ¿Aqui hay camino o edificio? (para no sembrar arboles ni casas encima)
     static bool EnZona(float x, float z, float margen)
